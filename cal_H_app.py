@@ -414,8 +414,6 @@ with tab_res:
             '<table class="plain"><tr><th>M (1/m)</th><th>N</th><th>Φ (1/m)</th><th>Ψ</th><th>Λ (m)</th></tr>'
             f'<tr><td>{f(R["M"]):.3f}</td><td>{f(R["N"]):.3f}</td><td>{f(R["Phi"]):.3f}</td>'
             f'<td>{f(R["Psi"]):.3f}</td><td>{f(R["Lam"]):.3f}</td></tr></table>', unsafe_allow_html=True)
-        st.markdown('<div class="cap" style="margin-top:6px">Ks = min(1, M·ETg + N) · Kw = min(1, Φ·ETg + Ψ) · '
-                    'Λ = δI + δaIa + rpPa</div>', unsafe_allow_html=True)
         out = dict(inputs=P, results={k: (None if not np.isfinite(f(R[k])) else round(f(R[k]), 4))
                                       for k in ("Dopt", "Dhi", "Dstar", "Dec", "Dkw", "dc", "Ks", "Kw", "Y",
                                                 "GDE_S", "GDE_W", "M", "N", "Phi", "Psi", "t_salt")},
@@ -610,25 +608,17 @@ long-term planning target for inland districts dominated by vertical water and s
 """,
 }
 with tab_method:
-    c1, c2 = st.columns([1, 1.3], gap="large")
+    c1, _ = st.columns([3, 1])
     with c1:
+        st.latex(r"D_{opt}=\min\left\{\max(D^*,D_{Kw}),\;D_{EC'},\;d_c\right\}")
+        st.markdown('<div class="cap">' + (
+            "D* 为两种埋深弹性相等处的埋深；D<sub>EC′</sub>、D<sub>Kw</sub> 分别为盐分系数、水分系数刚达到 1 时的埋深；"
+            "d<sub>c</sub> 为生态红线。完整推导见论文。" if ss.lang == "cn" else
+            "D*: depth where the two elasticities are equal; D<sub>EC′</sub>, D<sub>Kw</sub>: depths at which the "
+            "salinity and water coefficients reach one; d<sub>c</sub>: ecological threshold. See the paper for the derivation."
+        ) + '</div>', unsafe_allow_html=True)
+        st.write("")
         st.markdown(METHOD_TXT[ss.lang], unsafe_allow_html=True)
-    with c2:
-        for eq in (
-            r"ET_g(D)=\lambda E_0\,e^{-\mu D}",
-            r"K_s=\min(1,\;M\,ET_g+N)",
-            r"K_w=\min(1,\;\Phi\,ET_g+\Psi)",
-            r"M=-\frac{b}{100K_y}\cdot\frac{\alpha\theta}{\rho_s}\cdot\frac{S_g}{f\Lambda}",
-            r"N=1-\frac{b}{100K_y}\left[\frac{\alpha\theta}{\rho_s}\cdot\frac{S_I\,X}{f\Lambda}+\beta-EC'\right]",
-            r"X=I+I_a-(1-f)(\delta I+\delta_a I_a),\qquad \Lambda=\delta I+\delta_a I_a+r_pP_a",
-            r"\Phi=\frac{\varepsilon}{W_m},\qquad \Psi=\frac{I(1-\delta)+P_g+\tau I_a}{W_m}",
-            r"D^*=-\frac{1}{\mu}\ln\!\left[-\frac{1}{2\lambda E_0}\left(\frac{N}{M}+\frac{\Psi}{\Phi}\right)\right]",
-            r"D_{EC'}=\frac{1}{\mu}\ln\frac{\lambda E_0 M}{1-N},\qquad D_{Kw}=\frac{1}{\mu}\ln\frac{\lambda E_0\Phi}{1-\Psi}",
-            r"D_{opt}=\min\left\{\max(D^*,D_{Kw}),\;D_{EC'},\;d_c\right\}",
-            r"d_c=h_v+D_p",
-        ):
-            st.latex(eq)
-        st.caption("α = 2.156, β = 0.616 (ECe = αθS/ρs + β)")
     with st.expander("全球潜水植被利用地下水的研究（稳定同位素）" if ss.lang == "cn"
                      else "Studies identifying groundwater use by vegetation (stable isotopes)"):
         st.image("Table2_Isotopes.png", width="stretch")

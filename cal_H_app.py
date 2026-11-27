@@ -1,817 +1,645 @@
-import streamlit as st
+# -*- coding: utf-8 -*-
+"""Optimal groundwater depth calculator (Streamlit).
+
+Model: ogd_model.py (closed form of the revised manuscript, Nov 2026).
+Run locally:  streamlit run cal_H_app.py
+"""
+import json
+
 import numpy as np
-import math
 import plotly.graph_objects as go
-from PIL import Image
+import streamlit as st
 
-# ====== 1. 核心计算函数 ======
-@st.cache_data(max_entries=512)
-def calc_D_star(E0, SI, Sg, dc, Ky, b, EC_prime, I=0.3216, mu=1.3603):
-    theta = 0.23; rho_s = 1475.0
-    delta = 0.29; f = 0.5
-    alpha = 2.156; beta = 0.616; lam = 1.7256
-    eps = 0.5; omega = 0.405; q = 0.1; P = 0.0
-    M = -(alpha * theta * b * Sg) / (100.0 * Ky * rho_s * f * delta * I)
-    term_SI = SI * (1.0 - (1.0 - f) * delta) / (f * delta)
-    N = 1.0 - (b / (Ky * 100.0)) * ((alpha * theta / rho_s) * term_SI + beta - EC_prime)
-    ET_gm = lam * E0
-    denom = omega * I * (1.0 - delta) + P + eps * ET_gm
-    Phi = eps / denom
-    Psi = (omega * I * (1.0 - delta) / (1.0 - q) + P) / denom
-    inside_ln = (-1.0 / (2.0 * lam * E0)) * (N / M + Psi / Phi)
-    if inside_ln <= 0:
-        return None, None
-    D_unc = (-1.0 / mu) * math.log(inside_ln)
-    return D_unc, min(dc, D_unc)
+import ogd_model as om
 
-# ====== 2. 全球典型灌区数据 ======
-REGIONS = {
-    "hetao": {
-        "name_cn": "河套平原（中国）",       "name_en": "Hetao Plain (China)",
-        "lat": 40.5, "lon": 107.5,
-        "E0_range": (1.5, 2.5), "E0_default": 1.80,
-        "SI_range": (200, 800), "SI_default": 400,
-        "Sg_range": (2000, 7000), "Sg_default": 4000,
-        "hv_range": (0.8, 1.5), "hv_default": 1.2,
-        "I_range": (0.30, 0.60), "I_default": 0.45,
-        "mu_range": (1.1, 1.6), "mu_default": 1.36,
-        "crop_default": "sunflower",
-        "desc_cn": "黄河中游干旱灌区，浅层地下水埋深 1–3 m，土壤盐碱化严重，是本模型主要研究区之一。典型作物：向日葵、小麦、玉米。",
-        "desc_en": "Mid-Yellow River arid irrigation district; shallow GW 1–3 m; severe secondary salinization. Primary study region of this model. Crops: sunflower, wheat, maize.",
-    },
-    "ningxia": {
-        "name_cn": "宁夏平原（中国）",        "name_en": "Ningxia Plain (China)",
-        "lat": 37.5, "lon": 106.0,
-        "E0_range": (1.2, 1.7), "E0_default": 1.40,
-        "SI_range": (200, 800),  "SI_default": 400,
-        "Sg_range": (2000, 6000),"Sg_default": 4000,
-        "hv_range": (0.8, 1.4), "hv_default": 1.0,
-        "I_range": (0.25, 0.55), "I_default": 0.38,
-        "mu_range": (1.1, 1.7), "mu_default": 1.40,
-        "crop_default": "wheat",
-        "desc_cn": "黄河上游引黄灌区，温带大陆性气候，蒸发强烈，盐分随毛管水上升积累。典型作物：小麦、水稻、苜蓿。",
-        "desc_en": "Upper Yellow River irrigation; continental arid climate; strong evaporation drives capillary salt rise. Crops: wheat, rice, alfalfa.",
-    },
-    "nile_delta": {
-        "name_cn": "尼罗河三角洲（埃及）",   "name_en": "Nile Delta (Egypt)",
-        "lat": 30.8, "lon": 31.0,
-        "E0_range": (1.5, 2.0), "E0_default": 1.75,
-        "SI_range": (650, 2860), "SI_default": 1500,
-        "Sg_range": (5000, 8000),"Sg_default": 8000,
-        "hv_range": (0.6, 1.2), "hv_default": 0.9,
-        "I_range": (0.40, 0.80), "I_default": 0.60,
-        "mu_range": (0.8, 1.3), "mu_default": 1.05,
-        "crop_default": "wheat",
-        "desc_cn": "93% 浅层地下水不适合灌溉，Na-Cl 型高矿化水；古代灌溉文明与现代盐化危机并存。典型作物：小麦、水稻、蔬菜。",
-        "desc_en": "93% of shallow GW unfit for irrigation; Na-Cl brine; ancient irrigation heritage faces modern salinity crisis. Crops: wheat, rice, vegetables.",
-    },
-    "indus": {
-        "name_cn": "印度河平原（巴基斯坦）", "name_en": "Indus Basin (Pakistan)",
-        "lat": 30.0, "lon": 70.5,
-        "E0_range": (1.6, 2.2), "E0_default": 1.90,
-        "SI_range": (400, 1000), "SI_default": 700,
-        "Sg_range": (1000, 8000),"Sg_default": 3000,
-        "hv_range": (1.0, 1.6), "hv_default": 1.2,
-        "I_range": (0.35, 0.70), "I_default": 0.52,
-        "mu_range": (1.0, 1.5), "mu_default": 1.28,
-        "crop_default": "wheat",
-        "desc_cn": "南亚最大灌溉系统（16 Mha），35–40% 区域浅层含水层含盐；渍涝与盐化并发。典型作物：小麦、水稻、棉花。",
-        "desc_en": "S. Asia's largest irrigation system (16 Mha); 35–40% underlain by saline aquifer; endemic waterlogging. Crops: wheat, rice, cotton.",
-    },
-    "murray_darling": {
-        "name_cn": "墨累–达令盆地（澳大利亚）","name_en": "Murray-Darling (Australia)",
-        "lat": -33.5, "lon": 143.0,
-        "E0_range": (1.0, 1.8), "E0_default": 1.30,
-        "SI_range": (300, 1500), "SI_default": 800,
-        "Sg_range": (1500, 5000),"Sg_default": 2500,
-        "hv_range": (0.8, 1.8), "hv_default": 1.2,
-        "I_range": (0.20, 0.50), "I_default": 0.32,
-        "mu_range": (1.3, 2.0), "mu_default": 1.62,
-        "crop_default": "wheat",
-        "desc_cn": "澳大利亚最重要农业区；灌溉引发地下水位上升（最高达 25 m），旱地盐化造成大面积土地退化。典型作物：小麦、棉花、水稻。",
-        "desc_en": "Australia's most productive farming area; irrigation-induced water table rise (up to 25 m) drives dryland salinization. Crops: wheat, cotton, rice.",
-    },
-    "aral_sea": {
-        "name_cn": "咸海流域（中亚）",        "name_en": "Aral Sea Basin (C. Asia)",
-        "lat": 41.5, "lon": 61.0,
-        "E0_range": (1.3, 1.6), "E0_default": 1.50,
-        "SI_range": (600, 1500), "SI_default": 1000,
-        "Sg_range": (1750, 5000),"Sg_default": 2500,
-        "hv_range": (0.8, 1.2), "hv_default": 1.0,
-        "I_range": (0.40, 0.75), "I_default": 0.55,
-        "mu_range": (1.0, 1.5), "mu_default": 1.25,
-        "crop_default": "wheat",
-        "desc_cn": "咸海消亡引发的全球最大生态灾难之一；45% 灌区盐化，棉田地下水平均埋深仅 1.5 m。典型作物：棉花、苜蓿。",
-        "desc_en": "One of the world's worst eco-disasters; 45% irrigated area saline; cotton fields average 1.5 m GW depth. Crops: cotton, alfalfa.",
-    },
-    "san_joaquin": {
-        "name_cn": "圣华金河谷（美国）",       "name_en": "San Joaquin Valley (USA)",
-        "lat": 36.5, "lon": -120.0,
-        "E0_range": (1.2, 1.8), "E0_default": 1.50,
-        "SI_range": (500, 2000), "SI_default": 1200,
-        "Sg_range": (1000, 8000),"Sg_default": 4000,
-        "hv_range": (1.0, 1.6), "hv_default": 1.3,
-        "I_range": (0.25, 0.55), "I_default": 0.38,
-        "mu_range": (1.1, 1.7), "mu_default": 1.42,
-        "crop_default": "maize",
-        "desc_cn": "美国最高产农业区之一；硒污染与地下水盐化并存，每年 2 Mt 盐随灌溉水输入。典型作物：棉花、苜蓿、玉米。",
-        "desc_en": "Among US's most productive regions; selenium contamination co-exists with 2 Mt/yr salt import via irrigation. Crops: cotton, alfalfa, maize.",
-    },
-    "mesopotamia": {
-        "name_cn": "美索不达米亚（伊拉克）", "name_en": "Mesopotamia (Iraq)",
-        "lat": 32.0, "lon": 45.0,
-        "E0_range": (1.8, 2.4), "E0_default": 2.10,
-        "SI_range": (800, 3000), "SI_default": 1400,
-        "Sg_range": (3000, 8000),"Sg_default": 6500,
-        "hv_range": (0.8, 1.4), "hv_default": 1.1,
-        "I_range": (0.45, 0.80), "I_default": 0.62,
-        "mu_range": (0.8, 1.3), "mu_default": 1.08,
-        "crop_default": "wheat",
-        "desc_cn": "人类文明起源地；60–70% 土地已盐化；Na-Cl/Ca-Cl 型地下水毛管上升是主因。典型作物：小麦、大麦、椰枣。",
-        "desc_en": "Cradle of civilization; 60–70% of land salinized; Na-Cl/Ca-Cl GW capillary rise is the primary mechanism. Crops: wheat, barley, date palms.",
-    },
-}
-REGION_KEYS = list(REGIONS.keys())
+st.set_page_config(page_title="Optimal Groundwater Depth · 最优地下水埋深", page_icon="💧",
+                   layout="wide", initial_sidebar_state="auto")
 
-# ====== 3. Session state 初始化 ======
-_defaults = {
-    "E0_s": 1.237, "SI_s": 586, "Sg_s": 4000, "hv_s": 1.8,
-    "I_s": 0.3216, "mu_s": 1.3603,
-    "crop_sel": "wheat", "sel_region": None, "_do_apply": False,
-}
-for k, v in _defaults.items():
-    if k not in st.session_state:
-        st.session_state[k] = v
+# ---------------------------------------------------------------------------
+# Palette (water = blue, salinity = brown; readable for colour-blind viewers)
+# ---------------------------------------------------------------------------
+INK, MUTED, GRID, BAND = "#1f2937", "#6b7280", "#eceff3", "rgba(43,108,176,0.10)"
+WATER, SALT, YIELD, ACCENT = "#2b6cb0", "#a0522d", "#1f2937", "#2b6cb0"
 
-# 保活：切换语言时滑块标签改变会被 Streamlit 视为新控件，
-# 每次运行前自赋值一遍，确保 keyed 状态不被清理（否则滑块会重置到最小值）
-for k in ("E0_s", "SI_s", "Sg_s", "hv_s", "I_s", "mu_s"):
-    st.session_state[k] = st.session_state[k]
-
-# 在 widgets 渲染前应用灌区参数
-if st.session_state._do_apply and st.session_state.sel_region:
-    r = REGIONS[st.session_state.sel_region]
-    st.session_state.E0_s   = float(r["E0_default"])
-    st.session_state.SI_s   = int(r["SI_default"])
-    st.session_state.Sg_s   = int(r["Sg_default"])
-    st.session_state.hv_s   = float(r["hv_default"])
-    st.session_state.I_s    = float(r["I_default"])
-    st.session_state.mu_s   = float(r["mu_default"])
-    st.session_state.crop_sel = r["crop_default"]
-    st.session_state._do_apply = False
-
-# ====== 4. 页面配置 ======
-st.set_page_config(
-    page_title="最优地下水埋深计算器 | Optimal Groundwater Depth",
-    page_icon="💧",
-    layout="wide",
-    initial_sidebar_state="expanded",
-)
-
-# ====== 5. CSS ======
-# 主题「从地表到含水层」：墨青#14232a · 深潜青#0c2f3a · 含水层青#12808f · 亮青#46c8dc · 沙壤#c98a3b · 赤陶#b3462e · 云白#f6fafb
 st.markdown("""
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+SC:wght@400;500;700&display=swap');
-
-/* ── Base ───────────────────────────────────────── */
-.stApp { background: linear-gradient(180deg, #f6fafb 0%, #edf3f5 100%) !important; color: #14232a !important; }
-.stApp :is(p, li, h1, h2, h3, h4, h5, label, button, input, textarea, td, th, span, div):not(.katex):not(.katex *) {
-    font-family: 'Inter', 'Noto Sans SC', -apple-system, 'Segoe UI', 'Microsoft YaHei', sans-serif;
-}
-.main .block-container { color: #14232a !important; padding-top: 1rem !important; }
-[data-testid="stMarkdownContainer"] p,
-[data-testid="stMarkdownContainer"] li  { color: #31454e !important; font-size: 1.0rem; }
-[data-testid="stMarkdownContainer"] h1,
-[data-testid="stMarkdownContainer"] h2,
-[data-testid="stMarkdownContainer"] h3  { color: #14232a !important; }
-.stSelectbox label, .stSlider label, .stRadio label { color: #31454e !important; font-size: 0.95rem !important; }
-
-/* ── 主区提示框 / 展开框 ────────────────────────── */
-[data-testid="stAlert"] { background: #e9f5f7 !important; border: 1px solid #cfe6ea !important; border-radius: 10px !important; }
-[data-testid="stAlert"] p { color: #0f5a6b !important; }
-[data-testid="stExpander"] { background: #ffffff; border: 1px solid #e2ecef !important; border-radius: 12px !important; }
-
-/* ── Sidebar：深层含水层 ────────────────────────── */
-[data-testid="stSidebar"] {
-    background: linear-gradient(180deg, #0c2f3a 0%, #0e4150 48%, #0d5568 100%) !important;
-}
-[data-testid="stSidebar"] .stSelectbox label,
-[data-testid="stSidebar"] .stSlider label,
-[data-testid="stSidebar"] .stRadio label  { color: #d8ecf0 !important; font-size: 0.93rem !important; }
-[data-testid="stSidebar"] h1, [data-testid="stSidebar"] h2,
-[data-testid="stSidebar"] h3 { color: #eaf6f8 !important; font-size: 1.02rem !important; letter-spacing: 0.3px; }
-[data-testid="stSidebar"] hr { border-color: rgba(255,255,255,0.14) !important; }
-[data-testid="stSidebar"] [data-testid="stMarkdownContainer"] p,
-[data-testid="stSidebar"] [data-testid="stMarkdownContainer"] li,
-[data-testid="stSidebar"] [data-testid="stMarkdownContainer"] strong { color: #d8ecf0 !important; font-size: 0.92rem !important; }
-[data-testid="stSidebar"] .stRadio [data-testid="stMarkdownContainer"] p { color: #eaf6f8 !important; }
-[data-testid="stSidebar"] table, [data-testid="stSidebar"] th,
-[data-testid="stSidebar"] td { color: #d8ecf0 !important; border-color: rgba(255,255,255,0.16) !important; }
-[data-testid="stSidebar"] [data-testid="stAlert"] { background: rgba(255,255,255,0.07) !important; border: 1px solid rgba(255,255,255,0.16) !important; border-radius: 10px !important; }
-[data-testid="stSidebar"] [data-testid="stAlert"] p { color: #dff0f3 !important; }
-[data-testid="stSidebar"] code { color: #7fdceb !important; background: rgba(127,220,235,0.12) !important; border-radius: 4px; }
-[data-testid="stSidebar"] [data-testid="stExpander"] { background: rgba(255,255,255,0.05) !important; border: 1px solid rgba(255,255,255,0.14) !important; border-radius: 10px !important; }
-[data-testid="stSidebar"] [data-testid="stExpander"] summary { color: #d8ecf0 !important; }
-[data-testid="stSidebar"] [data-baseweb="select"] { background: rgba(255,255,255,0.95) !important; border-radius: 8px !important; }
-[data-testid="stSidebar"] [data-baseweb="select"] * { color: #14313c !important; }
-[data-testid="stSidebar"] [data-testid="stSliderThumbValue"] { color: #7fdceb !important; }
-[data-testid="stSidebar"] [data-testid^="stSliderTickBar"] { color: #9fc4cc !important; }
-
-/* ── Tabs ───────────────────────────────────────── */
-.stTabs [data-baseweb="tab-list"] {
-    background: #ffffff; border: 1px solid #e2ecef; border-radius: 12px;
-    padding: 4px 6px; gap: 4px;
-    box-shadow: 0 1px 6px rgba(12,47,58,0.06);
-}
-.stTabs [data-baseweb="tab"] {
-    border-radius: 9px; padding: 6px 18px;
-    font-size: 0.98rem; font-weight: 600; color: #5b7681;
-}
-.stTabs [aria-selected="true"] {
-    background: linear-gradient(135deg, #12808f, #0f6b7d) !important; color: #ffffff !important;
-    box-shadow: 0 2px 10px rgba(18,128,143,0.35);
-}
-.stTabs [aria-selected="true"] [data-testid="stMarkdownContainer"] p { color: #ffffff !important; }
-
-/* 顶部装饰条改为「地表→含水层」色带 */
-[data-testid="stDecoration"] { background-image: linear-gradient(90deg, #c98a3b, #46c8dc, #12808f) !important; }
-
-/* ── Hero ───────────────────────────────────────── */
-.hero-container {
-    position: relative; overflow: hidden;
-    background: linear-gradient(120deg, #0c2f3a 0%, #0f4a5a 55%, #12808f 100%);
-    border-radius: 14px; padding: 0.95rem 1.4rem 1.05rem;
-    margin-bottom: 1rem;
-    box-shadow: 0 8px 24px rgba(12,47,58,0.18);
-}
-.hero-container::before {
-    content: ''; position: absolute; inset: 0; pointer-events: none;
-    background:
-      radial-gradient(ellipse 420px 150px at 88% 25%, rgba(70,200,220,0.30), transparent 70%),
-      radial-gradient(ellipse 320px 130px at 68% 95%, rgba(201,138,59,0.16), transparent 70%);
-}
-.hero-container::after {   /* 地表→含水层色带 */
-    content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 4px;
-    background: linear-gradient(90deg, #c98a3b 0%, #d9b36a 32%, #46c8dc 68%, #12808f 100%);
-}
-.hero-icon { display: none; }
-.hero-content { position: relative; }
-.hero-badge {
-    display: inline-block; font-size: 0.68rem; font-weight: 600; letter-spacing: 0.8px;
-    color: #7fdceb; background: rgba(127,220,235,0.12);
-    border: 1px solid rgba(127,220,235,0.35); border-radius: 999px;
-    padding: 2px 10px; margin-bottom: 0.35rem;
-}
-.hero-title {
-    color: #f4fbfc; font-size: 1.55rem; font-weight: 800;
-    margin: 0; line-height: 1.3; letter-spacing: 0.2px;
-}
-.hero-container .hero-subtitle { color: rgba(232,246,248,0.80) !important; font-size: 0.85rem !important; margin: 0.3rem 0 0; line-height: 1.5; }
-
-/* ── Section header ─────────────────────────────── */
-.section-header {
-    display: flex; align-items: center; gap: 0.5rem;
-    margin: 1.5rem 0 0.8rem; padding-bottom: 0.5rem;
-    border-bottom: 1px solid #dce8ec;
-    color: #0f5a6b; font-size: 1.08rem; font-weight: 700;
-}
-.section-header::before {
-    content: ''; display: inline-block;
-    width: 4px; height: 18px; border-radius: 3px;
-    background: linear-gradient(180deg, #46c8dc, #12808f); flex-shrink: 0;
-}
-
-/* ── Metric cards ───────────────────────────────── */
-.metric-grid { display: grid; grid-template-columns: repeat(3,1fr); gap: 0.9rem; margin: 0.9rem 0 0.5rem; }
-.metric-card {
-    background: #ffffff; border: 1px solid #e2ecef; border-radius: 14px; padding: 1.1rem 1.3rem;
-    box-shadow: 0 2px 12px rgba(12,47,58,0.06); border-left: 4px solid #12808f;
-    transition: transform 0.15s, box-shadow 0.15s;
-}
-.metric-card:hover { transform: translateY(-2px); box-shadow: 0 6px 20px rgba(12,47,58,0.11); }
-.metric-card.success { border-left-color: #12808f; }
-.metric-card.warning { border-left-color: #c98a3b; }
-.metric-card.danger  { border-left-color: #b3462e; }
-.metric-icon  { font-size: 1.3rem; margin-bottom: 0.2rem; display: block; opacity: 0.9; }
-.metric-label {
-    font-size: 0.78rem; font-weight: 700; color: #5b7681;
-    letter-spacing: 0.6px; margin-bottom: 0.3rem;
-}
-.metric-value { font-size: 2.1rem; font-weight: 800; color: #0f6b7d; line-height: 1.1; font-variant-numeric: tabular-nums; }
-.metric-card.success .metric-value { color: #0f6b7d; }
-.metric-card.warning .metric-value { color: #a4712c; }
-.metric-card.danger  .metric-value { color: #b3462e; }
-.metric-status {
-    display: inline-block; font-size: 0.65rem; font-weight: 600;
-    padding: 2px 8px; border-radius: 20px; margin-top: 0.4rem;
-    background: #e6f4f6; color: #0f6b7d; border: 1px solid #bfe0e6;
-}
-.metric-card.danger .metric-status {
-    background: #faece7; color: #b3462e; border-color: #ecc4b8;
-}
-
-/* ── Region card ────────────────────────────────── */
-.region-card {
-    background: #ffffff; border: 1px solid #e2ecef; border-radius: 14px; padding: 1.3rem 1.5rem;
-    box-shadow: 0 2px 12px rgba(12,47,58,0.06);
-    border-top: 3px solid #12808f; margin-top: 0.8rem;
-}
-.region-name {
-    font-size: 1.0rem; font-weight: 700; color: #14232a;
-    margin-bottom: 0.45rem; display: flex; align-items: center; gap: 0.4rem;
-}
-.region-dot { width: 10px; height: 10px; border-radius: 50%; background: #12808f; box-shadow: 0 0 0 3px rgba(18,128,143,0.18); flex-shrink: 0; display: inline-block; }
-.region-desc { font-size: 0.85rem; color: #52656d; line-height: 1.7; margin-bottom: 0.9rem; }
-.param-table { width: 100%; border-collapse: collapse; font-size: 0.82rem; border-radius: 10px; overflow: hidden; }
-
-/* ── Error card ─────────────────────────────────── */
-.error-card {
-    background: #faece7; border-left: 4px solid #b3462e; border-radius: 10px;
-    padding: 0.9rem 1.3rem; color: #9c3a24; font-size: 0.88rem;
-}
-
-/* ── Map hint caption ───────────────────────────── */
-.map-hint {
-    font-size: 0.8rem; color: #5b7681; margin-bottom: 0.5rem;
-    display: flex; align-items: center; gap: 0.4rem;
-}
-
-/* ── Primary button ─────────────────────────────── */
-.stButton > button[kind="primary"] {
-    background: linear-gradient(135deg, #12808f, #0f6b7d) !important;
-    border: none !important; color: #ffffff !important;
-    font-weight: 600 !important; border-radius: 10px !important;
-    box-shadow: 0 2px 10px rgba(18,128,143,0.30) !important;
-}
-.stButton > button[kind="primary"]:hover {
-    background: linear-gradient(135deg, #17a0b3, #12808f) !important;
-    box-shadow: 0 4px 14px rgba(18,128,143,0.40) !important;
-}
-.stButton > button[kind="primary"] p { color: #ffffff !important; }
-
-#MainMenu {visibility:hidden;}
-footer {visibility:hidden;}
+.block-container {padding-top: 3.6rem; padding-bottom: 2rem; max-width: 1240px;}
+#MainMenu, footer {visibility: hidden;}
+h1, h2, h3 {letter-spacing: -0.01em;}
+.app-title {font-size: 1.55rem; font-weight: 650; color: #111827; margin: 0; line-height: 1.3;}
+.app-sub {color: #6b7280; font-size: 0.92rem; margin: 0.25rem 0 0;}
+.kpi {border: 1px solid #e5e7eb; border-radius: 10px; padding: 14px 16px; background: #fff; height: 100%;}
+.kpi .k {font-size: 0.80rem; color: #6b7280; margin-bottom: 4px;}
+.kpi .v {font-size: 1.45rem; font-weight: 600; color: #111827; font-variant-numeric: tabular-nums; line-height: 1.2;}
+.kpi .s {font-size: 0.78rem; color: #6b7280; margin-top: 4px;}
+.hero {border: 1px solid #d6e2ef; border-left: 4px solid #2b6cb0; border-radius: 10px; padding: 16px 20px;
+       background: #f7fafd; height: 100%;}
+.hero .k {font-size: 0.85rem; color: #4b5563;}
+.hero .v {font-size: 2.6rem; font-weight: 650; color: #1e4e80; font-variant-numeric: tabular-nums; line-height: 1.15;}
+.hero .v small {font-size: 1.1rem; font-weight: 500; color: #4b5563;}
+.tag {display: inline-block; font-size: 0.76rem; padding: 2px 9px; border-radius: 999px; margin-top: 6px;
+      background: #e8f0f9; color: #1e4e80; border: 1px solid #c9daee;}
+.tag.warn {background: #fbf1ea; color: #8a4a22; border-color: #ecd2c0;}
+.hero .note {font-size: 0.83rem; color: #4b5563; margin-top: 8px; line-height: 1.55;}
+.sec {font-size: 1.02rem; font-weight: 600; color: #111827; margin: 1.4rem 0 0.4rem;}
+.cap {font-size: 0.82rem; color: #6b7280; line-height: 1.55;}
+table.plain {border-collapse: collapse; width: 100%; font-size: 0.86rem; font-variant-numeric: tabular-nums;}
+table.plain th {text-align: left; font-weight: 600; color: #4b5563; border-bottom: 1px solid #d1d5db; padding: 6px 8px;}
+table.plain td.nw, table.plain th {white-space: nowrap;}
+table.plain td {border-bottom: 1px solid #eef0f3; padding: 6px 8px; color: #1f2937;}
+[data-testid="stSidebar"] [data-testid="stExpander"] details summary p {font-weight: 600;}
 </style>
 """, unsafe_allow_html=True)
 
-# ====== 6. 多语言文本 ======
-t = {
-    "title":   {"cn": "浅埋干旱灌区最优地下水埋深可视化系统",
-                "en": "Optimal Groundwater Depth — Arid Shallow-Aquifer Irrigation"},
-    "badge":   {"cn": "水文经济解析解模型", "en": "Hydroeconomic Closed-Form Model"},
-    "desc":    {"cn": "基于水文经济解析解公式，支持动态参数模拟、全球典型灌区参考与敏感性分析。",
-                "en": "Based on a hydroeconomic closed-form solution. Supports parameter simulation, global region references, and sensitivity analysis."},
-    "tab_map": {"cn": "🗺️ 全球灌区地图", "en": "🗺️ Global Irrigation Map"},
-    "tab_calc":{"cn": "📊 计算结果与分析", "en": "📊 Results & Analysis"},
-    "map_title":{"cn": "全球主要干旱浅埋地下水灌区", "en": "Major Global Arid Shallow-Groundwater Irrigation Districts"},
-    "map_hint": {"cn": "点击地图上的标记选择灌区，或在下方下拉框选择", "en": "Click a marker on the map to select a region, or use the dropdown below"},
-    "sel_label":{"cn": "选择灌区", "en": "Select Region"},
-    "sel_custom":{"cn":"— 自定义（不使用预设）","en":"— Custom (no preset)"},
-    "apply_btn":{"cn": "✅ 应用该灌区参数到计算器", "en": "✅ Apply Region Parameters to Calculator"},
-    "apply_ok": {"cn": "✅ 已应用参数，切换到「计算结果」标签查看结果。", "en": "✅ Parameters applied. Switch to the Results & Analysis tab."},
-    "region_params_cn": ["参数", "范围", "本次默认值"],
-    "region_params_en": ["Parameter", "Range", "Default"],
-    "sidebar_crop_header": {"cn": "🌾 作物类型", "en": "🌾 Crop Type"},
-    "crop_label": {"cn": "选择代表性作物", "en": "Select Representative Crop"},
-    "crop_info": {"cn": "Ky = **{Ky}** · b = **{b}** · EC' = **{EC}** dS/m",
-                  "en": "Ky = **{Ky}** · b = **{b}** · EC' = **{EC}** dS/m"},
-    "sidebar_header1": {"cn": "🎛️ 水文驱动参数", "en": "🎛️ Hydrological Parameters"},
-    "E0_label": {"cn": "潜在蒸发量 E₀ (m/yr)", "en": "Potential Evaporation E₀ (m/yr)"},
-    "SI_label": {"cn": "灌溉水矿化度 SI (mg/L)", "en": "Irrigation Water Salinity SI (mg/L)"},
-    "Sg_label": {"cn": "地下水矿化度 Sg (mg/L)", "en": "Groundwater Salinity Sg (mg/L)"},
-    "sidebar_header3": {"cn": "🪨 土壤与灌溉参数", "en": "🪨 Soil & Irrigation Parameters"},
-    "I_label":  {"cn": "灌溉定额 I (m)",        "en": "Irrigation Quota I (m)"},
-    "mu_label": {"cn": "土壤毛管系数 μ（粗粒↑细粒↓）", "en": "Soil Capillary Coeff. μ (coarse↑ fine↓)"},
-    "sidebar_header2": {"cn": "🌿 生态约束", "en": "🌿 Ecological Constraints"},
-    "hv_label": {"cn": "植被根系厚度 hv (m)", "en": "Vegetation Root Thickness hv (m)"},
-    "dc_info":  {"cn": "生态红线 **dc** = `{dc:.2f} m`", "en": "Ecological Redline **dc** = `{dc:.2f} m`"},
-    "expander_title": {"cn": "📖 全球潜水植被参考", "en": "📖 Global Phreatophyte Reference"},
-    "guide_md": {
-        "cn": """| 典型植被 | 地点 | 地下水深度 (m) |
-|:---|:---|:---:|
-| 多利柽柳 | 美国亚利桑那 | 1.08–3.89 |
-| 骆驼刺 | 中亚干旱区 | 2.0–2.5 |
-| 牧豆树 | 美国亚利桑那 | 1.8–4.3 |
-| 赤桉 | 澳大利亚南部 | 1.3–4.0 |
-| 白杨 | 美国加州/犹他 | 0.1–3.89 |""",
-        "en": """| Vegetation | Location | Depth (m) |
-|:---|:---|:---:|
-| Saltcedar | Arizona, USA | 1.08–3.89 |
-| Camel Thorn | Arid C. Asia | 2.0–2.5 |
-| Mesquite | Arizona, USA | 1.8–4.3 |
-| River Red Gum | S. Australia | 1.3–4.0 |
-| Cottonwood | CA/Utah, USA | 0.1–3.89 |""",
-    },
-    "res_header":  {"cn": "计算结果", "en": "Calculation Results"},
-    "status_trigger":    {"cn": "触发生态红线约束", "en": "Ecological Redline Active"},
-    "status_unconstrained": {"cn": "无约束经济最优", "en": "Unconstrained Economic Optimum"},
-    "metric_D_opt": {"cn": "最终最优埋深 D*", "en": "Final Optimal Depth D*"},
-    "metric_D_unc": {"cn": "理论无约束埋深",   "en": "Unconstrained Depth"},
-    "metric_dc":    {"cn": "生态红线上限 dc",   "en": "Ecological Redline dc"},
-    "err_msg":      {"cn": "⚠️ 当前参数组合无解析解（对数内部值 ≤ 0），请调整参数。",
-                     "en": "⚠️ No analytical solution under current parameters. Please adjust inputs."},
-    "sens_header": {"cn": "敏感性分析", "en": "Sensitivity Analysis"},
-    "formula_header":  {"cn": "核心公式", "en": "Core Formula"},
-    "formula_caption": {"cn": "最优地下水埋深解析解（受生态红线 dc 约束）",
-                        "en": "Closed-form solution (constrained by ecological redline dc)"},
-    "tab_sg": {"cn": "地下水矿化度 Sg", "en": "Groundwater Salinity Sg"},
-    "tab_e0": {"cn": "潜在蒸发量 E₀",   "en": "Potential Evaporation E₀"},
-    "tab_si": {"cn": "灌溉水矿化度 SI",  "en": "Irrigation Water Salinity SI"},
+# ---------------------------------------------------------------------------
+# Text
+# ---------------------------------------------------------------------------
+TXT = {
+    "title": ("干旱灌区最优地下水埋深计算器", "Optimal Groundwater Depth Calculator for Arid Irrigation Areas"),
+    "sub": ("基于水文经济模型最优性条件的闭式解：在作物供水与土壤盐分之间取得平衡，并保护依赖地下水的天然植被。参数在左侧栏修改。",
+            "Closed-form solution from the optimality conditions of a hydro-economic model: balancing crop water "
+            "supply against root-zone salinity while protecting groundwater-dependent vegetation. Edit parameters in the sidebar."),
+    "preset": ("参数预设", "Parameter preset"),
+    "custom": ("自定义", "Custom"),
+    "modified": ("参数已修改", "Parameters modified"),
+    "reset": ("恢复预设值", "Reset to preset"),
+    "tab_res": ("计算结果", "Result"), "tab_sens": ("参数影响", "Parameter effects"),
+    "tab_dist": ("典型灌区", "Districts"), "tab_method": ("模型说明", "Method"),
+    "dopt": ("最优地下水埋深", "Optimal groundwater depth"),
+    "band5": ("减产 ≤ 5% 的埋深区间", "Depths with yield loss ≤ 5%"),
+    "ymax": ("最优埋深处相对产量", "Relative yield at optimum"),
+    "kskw": ("盐分系数 Ks / 水分系数 Kw", "Salinity Ks / water Kw coefficient"),
+    "tsalt": ("盐分趋于稳态的时间常数", "Salt-balance time constant"),
+    "years": ("年", "yr"),
+    "depth": ("地下水埋深 (m)", "Groundwater depth (m)"),
+    "coef": ("系数 / 相对产量", "Coefficient / relative yield"),
+    "elas": ("对埋深的弹性", "Elasticity to depth"),
+    "fig1": ("产量系数随埋深的变化", "Yield coefficients versus depth"),
+    "fig2": ("埋深弹性 GDE_W 与 GDE_S", "Depth elasticities GDE_W and GDE_S"),
+    "fig_cap": ("阴影为减产不超过 5% 的埋深区间；竖线为最优埋深。", "Shaded: depths with yield loss ≤ 5 %. Vertical line: optimal depth."),
+    "bands": ("不同减产容许度下的埋深区间", "Depth ranges for a given yield loss"),
+    "loss": ("容许减产", "Yield loss"), "range": ("埋深区间 (m)", "Depth range (m)"),
+    "width": ("宽度 (m)", "Width (m)"),
+    "crit": ("关键埋深", "Characteristic depths"),
+    "agg": ("聚合系数", "Aggregated coefficients"),
+    "noyield": ("当前参数下各埋深产量均为零，请检查参数。", "Yield is zero at every depth with these parameters; please check the inputs."),
+    "download": ("下载参数与结果 (JSON)", "Download inputs and results (JSON)"),
+    "sens_param": ("改变的参数", "Parameter to vary"),
+    "sens_cap": ("其余参数保持当前值。实线为最优埋深，阴影为减产 ≤ 5% 区间；虚线为三个特征埋深。",
+                 "Other parameters held at current values. Solid: optimal depth; shaded: yield loss ≤ 5 %; dashed: the three characteristic depths."),
+    "mc": ("参数联合不确定性", "Joint parameter uncertainty"),
+    "mc_mode": ("取值范围", "Ranges"),
+    "mc_paper": ("论文中的灌区范围", "District ranges from the paper"),
+    "mc_rel": ("当前值上下浮动", "± around current values"),
+    "mc_relw": ("浮动幅度", "Relative range"),
+    "mc_n": ("抽样组数", "Samples"),
+    "mc_cap": ("所有参数按三角分布联合抽样（众数取中值），生态红线 dc 固定。",
+               "All parameters sampled jointly from triangular distributions (mode at the central value); dc held fixed."),
+    "mc_q": ("最优埋深 5% / 50% / 95% 分位", "Optimal depth, 5th / 50th / 95th percentile"),
+    "mc_share": ("最优点所在情形的比例", "Share of samples by case"),
+    "mc_nopreset": ("自定义参数没有论文范围，已改用当前值 ±10%。", "Custom parameters have no ranges in the paper; using ±10 % around current values."),
+    "count": ("组数", "Samples"),
+    "dist_cap": ("点击地图下方的灌区按钮即可把其参数载入计算器（也可在左侧“参数预设”中选择）。表中数值由本程序按论文参数实时计算，最后一列为论文表2所列值（最优埋深与 5–95% 范围）。",
+                 "Use the buttons below the map to load a district's parameters (or pick it under “Parameter preset” on the left). "
+                 "Values are computed live from the paper's parameters; the last column is Table 2 of the paper (optimum and 5–95% range)."),
+    "loaded": ("已载入", "Loaded"),
+    "col_d": ("灌区", "District"), "col_case": ("情形", "Case"), "col_mc": ("5–95% (m)", "5–95% (m)"),
+    "col_rep": ("论文表2", "Paper Table 2"),
+    "eco": ("生态红线", "Ecological threshold"),
+}
+REGIME = {  # name, explanation
+    om.INTERIOR: (("两弹性相等的内部最优", "Interior optimum, GDE_W = GDE_S"),
+                  ("盐分与供水同时限制产量，最优埋深是 GDE_W = GDE_S 的深度，由式(13)直接给出。",
+                   "Salinity and water supply both limit yield; the optimum is the depth where GDE_W = GDE_S, given directly by Eq. (13).")),
+    om.SALINITY: (("盐分界限 D_EC′", "Salinity bound D_EC′"),
+                  ("再加深已不能降低盐分胁迫，却继续减少毛管供水，最优埋深为根区盐分恰好降到耐盐阈值 EC′ 的深度。",
+                   "Below this depth salinity no longer reduces yield but capillary supply keeps falling; the optimum is where root-zone salinity reaches EC′.")),
+    om.PLATEAU: (("无减产区间", "No-loss interval"),
+                 ("盐分在 D_EC′ 以下不再减产，而 D_Kw 以上供水已满足需水，两者之间产量不受影响；区间内可按排水成本等因素选择。",
+                  "Salinity stops reducing yield below D_EC′ and water demand is met above D_Kw; yield is not reduced between them, and the choice can follow drainage cost.")),
+    om.WATER: (("水分界限 D_Kw", "Water bound D_Kw"),
+               ("再抬高水位不增加可用水量，只增加盐分，最优埋深为灌溉、降水与毛管上升恰好满足作物需水的深度。",
+                "A shallower water table adds no usable water but more salt; the optimum is where irrigation, rain and capillary rise just meet the requirement.")),
+    om.ECO: (("生态红线 dc 约束", "Ecological threshold dc binding"),
+             ("经济最优深于生态红线，最优埋深取 dc 以保护依赖地下水的天然植被。",
+              "The economic optimum lies below the ecological threshold; the depth is held at dc to protect groundwater-dependent vegetation.")),
+}
+DIST_NAME = {
+    "hetao": ("河套灌区（解放闸）", "Hetao Irrigation District"),
+    "qingtongxia": ("青铜峡灌区", "Qingtongxia Irrigation District"),
+    "fergana": ("费尔干纳盆地（锡尔河下游）", "Fergana Basin (Lower Syr Darya)"),
+    "indus": ("印度河平原（信德省）", "Indus Plain (Sindh)"),
+    "nile": ("尼罗河三角洲北部", "Northern Nile Delta"),
+}
+DIST_SHORT = {"hetao": ("河套", "Hetao"), "qingtongxia": ("青铜峡", "Qingtongxia"), "fergana": ("费尔干纳", "Fergana"),
+              "indus": ("印度河", "Indus"), "nile": ("尼罗河", "Nile")}
+DIST_NOTE = {
+    "hetao": ("论文主算例：春小麦，全年灌水 0.40 m = 生育期 0.25 m + 秋浇 0.15 m。",
+              "Main case of the paper: spring wheat; annual irrigation 0.40 m = 0.25 m in season + 0.15 m autumn irrigation."),
+    "qingtongxia": ("宁夏引黄灌区，冬灌参与洗盐。", "Yellow River diversion district in Ningxia; winter irrigation leaches salt."),
+    "fergana": ("冬季洗盐灌溉，灌溉水矿化度较高。", "Winter leaching irrigation; relatively saline irrigation water."),
+    "indus": ("小麦季外还灌溉夏季作物（Ia），模型在常用排水深度内不给出盐分下限；浅水位的渍害未纳入模型。",
+              "A summer crop is irrigated outside the wheat season (Ia). The model gives no salinity-based shallow limit; waterlogging is not represented."),
+    "nile": ("滨海带受海水入侵影响，地下水矿化度随排水深度变化，不满足模型假设，结果仅适用于远离海岸的北部区域。",
+             "Near the coast, seawater intrusion makes groundwater salinity depend on the drainage depth, which violates the model assumption; results apply only away from the coast."),
 }
 
-# ====== 7. 作物数据 ======
-crop_data = {
-    "wheat":     {"Ky": 1.00, "b": 7.1,  "EC_prime": 6.0},
-    "maize":     {"Ky": 1.25, "b": 12.0, "EC_prime": 1.7},
-    "sunflower": {"Ky": 0.95, "b": 12.0, "EC_prime": 1.7},
-}
-crop_keys = list(crop_data.keys())
-crop_display_names = {
-    "wheat":     {"cn": "小麦 (Wheat)",       "en": "Wheat"},
-    "maize":     {"cn": "玉米 (Maize)",        "en": "Maize"},
-    "sunflower": {"cn": "向日葵 (Sunflower)", "en": "Sunflower"},
-}
+# Parameter widgets: key, group, (cn, en) label, unit, min, max, step, format, (cn, en) help
+PARAMS = [
+    ("E0", "evap", ("水面蒸发量 E₀", "Open-water evaporation E₀"), "m/yr", 0.3, 3.5, 0.01, "%.3f",
+     ("年水面蒸发量，气象站记录", "Annual open-water evaporation, from station records")),
+    ("lam", "evap", ("潜水蒸发系数 λ", "Phreatic ET coefficient λ"), "–", 0.2, 4.0, 0.01, "%.4f",
+     ("ETg = λ·E₀·exp(−μD)，随土质而定", "ETg = λ·E₀·exp(−μD); depends on soil texture")),
+    ("mu", "evap", ("潜水蒸发衰减系数 μ", "Phreatic ET decay μ"), "1/m", 0.3, 4.0, 0.01, "%.4f",
+     ("μ 越小，毛管上升越强", "Smaller μ means stronger capillary rise")),
+    ("theta", "evap", ("土壤体积含水率 θ", "Soil water content θ"), "–", 0.05, 0.60, 0.01, "%.2f",
+     ("取田间持水量，如粉壤土 0.23", "Field capacity, e.g. 0.23 for silt loam")),
+    ("rho", "evap", ("土壤容重 ρs", "Soil bulk density ρs"), "kg/m³", 1000.0, 2000.0, 5.0, "%.0f",
+     ("常见 1300–1600 kg/m³", "Typically 1300–1600 kg/m³")),
+    ("SI", "salt", ("灌溉水矿化度 SI", "Irrigation water salinity SI"), "mg/L", 50.0, 5000.0, 10.0, "%.0f",
+     ("渠首或井口实测", "Measured at canal or well intake")),
+    ("Sg", "salt", ("地下水矿化度 Sg", "Groundwater salinity Sg"), "mg/L", 200.0, 40000.0, 50.0, "%.0f",
+     ("灌区空间平均实测值", "Field measurement, district average")),
+    ("f", "salt", ("淋洗效率系数 f", "Leaching efficiency f"), "–", 0.05, 1.0, 0.01, "%.2f",
+     ("常见 0.3–0.6；对结果影响最大的参数之一", "Typically 0.3–0.6; one of the most influential parameters")),
+    ("I", "irr", ("生育期灌水量 I", "Growing-season irrigation I"), "m", 0.0, 1.5, 0.01, "%.3f",
+     ("作物生育期内的田间灌水深度", "Field irrigation depth in the growing season")),
+    ("delta", "irr", ("生育期灌水渗漏比例 δ", "Percolation fraction δ"), "–", 0.0, 0.9, 0.01, "%.2f",
+     ("常见 0.2–0.4", "Typically 0.2–0.4")),
+    ("Ia", "irr", ("生育期外灌水量 Ia", "Off-season irrigation Ia"), "m", 0.0, 2.0, 0.01, "%.3f",
+     ("如河套秋浇、冬灌或另一季作物的灌水", "e.g. autumn/winter irrigation or irrigation of another crop")),
+    ("da", "irr", ("生育期外灌水渗漏比例 δa", "Off-season percolation δa"), "–", 0.0, 0.9, 0.01, "%.2f", ("", "")),
+    ("tau", "irr", ("Ia 留存于根区的比例 τ", "Carry-over fraction of Ia τ"), "–", 0.0, 1.0, 0.01, "%.2f",
+     ("供下一季作物利用的部分", "Part available to the following crop")),
+    ("Pa", "irr", ("年降水量 Pa", "Annual rainfall Pa"), "m", 0.0, 1.5, 0.005, "%.3f", ("", "")),
+    ("rp", "irr", ("降水入渗补给系数 rp", "Rainfall percolation rp"), "–", 0.0, 0.8, 0.01, "%.2f", ("", "")),
+    ("Pg", "irr", ("生育期有效降水 Pg", "Effective in-season rain Pg"), "m", 0.0, 1.0, 0.005, "%.3f", ("", "")),
+    ("Ky", "crop", ("产量反应系数 Ky", "Yield response factor Ky"), "–", 0.2, 2.0, 0.01, "%.2f",
+     ("FAO-33；春小麦 1.15", "FAO-33; 1.15 for spring wheat")),
+    ("b", "crop", ("耐盐斜率 b", "Salinity slope b"), "%/(dS/m)", 0.5, 30.0, 0.1, "%.1f",
+     ("EC 每增加 1 dS/m 的减产百分数（FAO-29）", "Yield decrease per dS/m above threshold (FAO-29)")),
+    ("ECp", "crop", ("耐盐阈值 EC′", "Salinity threshold EC′"), "dS/m", 0.5, 15.0, 0.1, "%.1f",
+     ("小麦 6.0 dS/m（FAO-29）", "6.0 dS/m for wheat (FAO-29)")),
+    ("Wm", "crop", ("最高产量需水量 Wm", "Water requirement Wm"), "m", 0.1, 1.5, 0.01, "%.2f",
+     ("达到最高产量所需的生育期耗水", "Seasonal water use for maximum yield")),
+    ("eps", "crop", ("生育期潜水蒸发占比 ε", "In-season share of ETg ε"), "–", 0.05, 1.0, 0.01, "%.2f", ("", "")),
+    ("hv", "eco", ("天然植被根层厚度 hv", "Vegetation root depth hv"), "m", 0.1, 10.0, 0.05, "%.2f",
+     ("代表性潜水植被的典型根深", "Typical root depth of the dominant phreatophyte")),
+    ("Dp", "eco", ("毛管影响层厚度 Dp", "Capillary fringe Dp"), "m", 0.0, 5.0, 0.01, "%.2f",
+     ("由毛管上升理论估算（附录B）", "From capillary-rise theory (Appendix B)")),
+]
+PSPEC = {p[0]: p for p in PARAMS}
+GROUPS = [("evap", ("潜水蒸发与土壤", "Phreatic ET & soil"), True),
+          ("salt", ("盐分", "Salinity"), True),
+          ("irr", ("灌溉与降水", "Irrigation & rainfall"), False),
+          ("crop", ("作物（小麦）", "Crop (wheat)"), False),
+          ("eco", ("生态红线", "Ecological threshold"), False)]
+SENS_KEYS = ["Sg", "E0", "mu", "lam", "SI", "f", "I", "Ia", "delta", "Ky", "b", "ECp", "Wm", "theta"]
 
-# ====== 8. 侧边栏 ======
-lang_choice = st.sidebar.radio("Language / 语言", ["中文", "English"])
-lang = "cn" if lang_choice == "中文" else "en"
+# ---------------------------------------------------------------------------
+# State
+# ---------------------------------------------------------------------------
+ss = st.session_state
+if "lang" not in ss:
+    ss.lang = "cn"
+if "preset" not in ss:
+    ss.preset = "hetao"
+    for k, v in om.district_params("hetao").items():
+        ss["p_" + k] = float(v)
 
-st.sidebar.markdown("---")
-st.sidebar.header(t["sidebar_crop_header"][lang])
-crop_options = [crop_display_names[k][lang] for k in crop_keys]
-crop_default_idx = crop_keys.index(st.session_state.crop_sel) if st.session_state.crop_sel in crop_keys else 0
-selected_crop_str = st.sidebar.selectbox(t["crop_label"][lang], crop_options, index=crop_default_idx)
-selected_key = crop_keys[crop_options.index(selected_crop_str)]
-st.session_state.crop_sel = selected_key
-Ky = crop_data[selected_key]["Ky"]
-b  = crop_data[selected_key]["b"]
-EC_prime = crop_data[selected_key]["EC_prime"]
-st.sidebar.info(t["crop_info"][lang].format(Ky=Ky, b=b, EC=EC_prime))
 
-st.sidebar.markdown("---")
-st.sidebar.header(t["sidebar_header1"][lang])
-E0 = st.sidebar.slider(t["E0_label"][lang], min_value=1.0,  max_value=3.0,   step=0.01, key="E0_s")
-SI = st.sidebar.slider(t["SI_label"][lang], min_value=100,  max_value=3000,  step=10,   key="SI_s")
-Sg = st.sidebar.slider(t["Sg_label"][lang], min_value=1000, max_value=8000,  step=50,   key="Sg_s")
+def L(key):
+    return TXT[key][0 if ss.lang == "cn" else 1]
 
-st.sidebar.markdown("---")
-st.sidebar.header(t["sidebar_header3"][lang])
-I_irr = st.sidebar.slider(t["I_label"][lang],  min_value=0.05, max_value=0.80, step=0.01, key="I_s")
-mu    = st.sidebar.slider(t["mu_label"][lang], min_value=0.5,  max_value=2.5,  step=0.05, key="mu_s")
 
-st.sidebar.markdown("---")
-st.sidebar.header(t["sidebar_header2"][lang])
-hv = st.sidebar.slider(t["hv_label"][lang], min_value=0.1,  max_value=10.0,  step=0.1,  key="hv_s")
-Dp = 1.48
-dc = hv + Dp
-st.sidebar.info(t["dc_info"][lang].format(dc=dc))
+def pick(pair):
+    return pair[0 if ss.lang == "cn" else 1]
 
-with st.sidebar.expander(t["expander_title"][lang], expanded=False):
-    st.markdown(t["guide_md"][lang])
-    try:
-        img = Image.open("Table2_Isotopes.png")
-        st.image(img, use_column_width=True)
-    except FileNotFoundError:
-        pass
 
-# ====== 9. 计算 ======
-D_unc, D_opt = calc_D_star(E0, SI, Sg, dc, Ky, b, EC_prime, I_irr, mu)
+def load_preset(key):
+    for k, v in om.district_params(key).items():
+        ss["p_" + k] = float(v)
 
-# ====== 10. Hero ======
-st.markdown(f"""
-<div class="hero-container">
-  <div class="hero-icon">💧</div>
-  <div class="hero-content">
-    <div class="hero-badge">🔬 {t['badge'][lang]}</div>
-    <div class="hero-title">{t['title'][lang]}</div>
-    <p class="hero-subtitle">{t['desc'][lang]}</p>
-  </div>
-</div>
-""", unsafe_allow_html=True)
 
-# ====== 11. 主 Tab ======
-main_tab1, main_tab2 = st.tabs([t["tab_map"][lang], t["tab_calc"][lang]])
+def pick_district(key):
+    ss.preset = key
+    load_preset(key)
+    ss.just_loaded = key
 
-# ─────────────────────────────────────────────
-# TAB 1：全球灌区地图（fragment 隔离，点击不触发全页重跑）
-# ─────────────────────────────────────────────
-@st.fragment
-def map_tab_fragment(lang):
-    st.markdown(f'<div class="section-header">🌍 {t["map_title"][lang]}</div>', unsafe_allow_html=True)
-    st.caption(t["map_hint"][lang])
 
-    # 构建地图数据
-    sel_r = st.session_state.sel_region
-    lats = [REGIONS[k]["lat"] for k in REGION_KEYS]
-    lons = [REGIONS[k]["lon"] for k in REGION_KEYS]
-    names = [REGIONS[k]["name_" + lang] for k in REGION_KEYS]
-    hover_texts = []
-    for k in REGION_KEYS:
-        r = REGIONS[k]
-        n  = r["name_" + lang]
-        d  = r["desc_" + lang]
-        e0 = r["E0_default"]
-        si = r["SI_default"]
-        sg = r["Sg_default"]
-        hv_ = r["hv_default"]
-        hover_texts.append(
-            f"<b>{n}</b><br>"
-            f"E₀={e0} m · SI={si} mg/L<br>"
-            f"Sg={sg} mg/L · hv={hv_} m<br>"
-            f"<i>{d[:55]}…</i>"
-        )
-    marker_colors = [
-        "#0f6b7d" if k == sel_r else "#c98a3b" for k in REGION_KEYS
-    ]
-    marker_sizes = [18 if k == sel_r else 12 for k in REGION_KEYS]
+def on_preset():
+    ss.preset = ss["preset_w_" + ss.lang]
+    if ss.preset != "custom":
+        load_preset(ss.preset)
 
-    fig_map = go.Figure(go.Scattergeo(
-        lat=lats, lon=lons,
-        text=names,
-        hoverinfo="none",
-        mode="markers",
-        marker=dict(
-            size=marker_sizes,
-            color=marker_colors,
-            symbol="circle",
-            line=dict(color="#ffffff", width=1.5),
-            opacity=0.90,
-        ),
-        customdata=REGION_KEYS,
-    ))
-    fig_map.update_layout(
-        height=400, margin=dict(l=0, r=0, t=0, b=0),
-        paper_bgcolor="rgba(0,0,0,0)",
-        geo=dict(
-            showland=True, landcolor="#ece6d6",
-            showocean=True, oceancolor="#d3e5ea",
-            showlakes=True, lakecolor="#c2dde4",
-            showcoastlines=True, coastlinecolor="#8fa8a3",
-            coastlinewidth=0.8,
-            showframe=False,
-            showcountries=True, countrycolor="#d8cdb2",
-            countrywidth=0.5,
-            projection_type="natural earth",
-            bgcolor="rgba(0,0,0,0)",
-        ),
-    )
 
-    # 地图点击事件（fragment 内只重跑 fragment）
-    map_event = st.plotly_chart(
-        fig_map,
-        use_container_width=True,
-        on_select="rerun",
-        selection_mode="points",
-        key="map_chart",
-        config={"displayModeBar": False, "scrollZoom": False},
-    )
+# Keep widget values alive when labels change with the language
+for k in om.PARAM_KEYS:
+    ss["p_" + k] = ss["p_" + k]
 
-    # 处理点击 → 更新选中灌区
-    custom_label = t["sel_custom"][lang]
-    dd_options = [custom_label] + [REGIONS[k]["name_" + lang] for k in REGION_KEYS]
+# ---------------------------------------------------------------------------
+# Header
+# ---------------------------------------------------------------------------
+h1, h2 = st.columns([5, 1], vertical_alignment="center")
+with h1:
+    st.markdown(f'<p class="app-title">{L("title")}</p><p class="app-sub">{L("sub")}</p>',
+                unsafe_allow_html=True)
+with h2:
+    lang_label = st.segmented_control("Language", ["中文", "EN"], default="中文" if ss.lang == "cn" else "EN",
+                                      key="lang_sel", label_visibility="collapsed")
+    new_lang = ss.lang if lang_label is None else ("en" if lang_label == "EN" else "cn")
+    if new_lang != ss.lang:
+        ss.lang = new_lang
+        st.rerun()
 
-    if map_event and map_event.selection and map_event.selection.point_indices:
-        clicked_idx = map_event.selection.point_indices[0]
-        if 0 <= clicked_idx < len(REGION_KEYS):
-            st.session_state.sel_region = REGION_KEYS[clicked_idx]
-            sel_r = st.session_state.sel_region
+# ---------------------------------------------------------------------------
+# Sidebar inputs
+# ---------------------------------------------------------------------------
+with st.sidebar:
+    opts = list(om.DISTRICTS) + ["custom"]
+    ss["preset_w_" + ss.lang] = ss.preset   # widget key per language so option labels refresh
+    st.selectbox(L("preset"), opts, key="preset_w_" + ss.lang, on_change=on_preset,
+                 format_func=lambda k: pick(DIST_NAME[k]) if k in DIST_NAME else L("custom"))
+    if ss.preset in om.DISTRICTS:
+        ref = om.district_params(ss.preset)
+        changed = [k for k in om.PARAM_KEYS if abs(ss["p_" + k] - ref[k]) > 1e-9]
+        if changed:
+            st.caption(f'{L("modified")}: {len(changed)}')
+            st.button(L("reset"), on_click=load_preset, args=(ss.preset,), width="stretch")
+    for gkey, gname, open_ in GROUPS:
+        with st.expander(pick(gname), expanded=open_):
+            for k, g, lab, unit, lo, hi, step, fmt, hlp in PARAMS:
+                if g != gkey:
+                    continue
+                label = pick(lab) + ("" if unit == "–" else f"  ({unit})")
+                st.number_input(label, min_value=lo, max_value=hi, step=step, format=fmt,
+                                key="p_" + k, help=pick(hlp) or None)
+            if gkey == "eco":
+                st.caption(f'dc = hv + Dp = **{ss.p_hv + ss.p_Dp:.2f} m**')
 
-    # 下拉框：用 index= 驱动，始终与 sel_r 对齐，无 key 干扰
-    current_sel_name = REGIONS[sel_r]["name_" + lang] if sel_r else custom_label
-    dd_idx = dd_options.index(current_sel_name) if current_sel_name in dd_options else 0
-    chosen = st.selectbox(t["sel_label"][lang], dd_options, index=dd_idx)
-    if chosen != custom_label:
-        for k in REGION_KEYS:
-            if REGIONS[k]["name_" + lang] == chosen:
-                if st.session_state.sel_region != k:
-                    st.session_state.sel_region = k
-                    sel_r = k
+P = {k: float(ss["p_" + k]) for k in om.PARAM_KEYS}
+
+# ---------------------------------------------------------------------------
+# Computation
+# ---------------------------------------------------------------------------
+R = om.solve(P)
+f = lambda x: float(np.asarray(x))
+dopt, dhi, reg, dc = f(R["Dopt"]), f(R["Dhi"]), int(R["reg"]), f(R["dc"])
+BANDS, YMAX = om.bands(P, step=0.001)
+
+
+def fmt_d(x):
+    return "∞" if not np.isfinite(x) else f"{x:.2f}"
+
+
+def fmt_range(a, b):
+    return "—" if not (np.isfinite(a) and np.isfinite(b)) else f"{a:.2f}–{b:.2f}"
+
+
+def base_layout(fig, xlab, ylab, height=360):
+    fig.update_layout(
+        height=height, margin=dict(l=8, r=8, t=8, b=8), template="plotly_white",
+        font=dict(family="Inter, -apple-system, Segoe UI, Microsoft YaHei, sans-serif", size=12, color=INK),
+        legend=dict(orientation="h", yanchor="bottom", y=1.01, xanchor="left", x=0, font=dict(size=11)),
+        hovermode="x unified", plot_bgcolor="#ffffff", paper_bgcolor="rgba(0,0,0,0)")
+    fig.update_xaxes(title=xlab, gridcolor=GRID, zeroline=False, showline=True, linecolor="#c7ccd3", ticks="outside")
+    fig.update_yaxes(title=ylab, gridcolor=GRID, zeroline=False, showline=True, linecolor="#c7ccd3", ticks="outside")
+    return fig
+
+
+def vline(fig, x, color, dash, text):
+    if np.isfinite(x):
+        fig.add_vline(x=x, line=dict(color=color, width=1.2, dash=dash),
+                      annotation=dict(text=text, font=dict(size=10, color=color), textangle=-90,
+                                      yanchor="top", xanchor="right"))
+
+
+def kpi(k, v, s=""):
+    return f'<div class="kpi"><div class="k">{k}</div><div class="v">{v}</div><div class="s">{s}</div></div>'
+
+
+tab_res, tab_sens, tab_dist, tab_method = st.tabs([L("tab_res"), L("tab_sens"), L("tab_dist"), L("tab_method")])
+
+# ---------------------------------------------------------------------------
+# Tab 1 — result
+# ---------------------------------------------------------------------------
+with tab_res:
+    if YMAX <= 0:
+        st.warning(L("noyield"))
+    name, note = REGIME[reg]
+    if reg == om.PLATEAU:
+        val = f'{dopt:.2f}–{dhi:.2f} <small>m</small>'
     else:
-        if st.session_state.sel_region is not None:
-            st.session_state.sel_region = None
-            sel_r = None
+        val = f'{dopt:.2f} <small>m</small>'
+    tag_cls = "tag warn" if reg == om.ECO else "tag"
+    b5 = BANDS[0.05]
+    colA, colB = st.columns([1.25, 2], gap="medium")
+    with colA:
+        st.markdown(f'<div class="hero"><div class="k">{L("dopt")}</div><div class="v">{val}</div>'
+                    f'<span class="{tag_cls}">{pick(name)}</span><div class="note">{pick(note)}</div></div>',
+                    unsafe_allow_html=True)
+    with colB:
+        r1 = st.columns(2, gap="small")
+        r1[0].markdown(kpi(L("band5"), f"{fmt_range(*b5)} m",
+                           ("1%: " + fmt_range(*BANDS[0.01]) + " m · 10%: " + fmt_range(*BANDS[0.10]) + " m")),
+                       unsafe_allow_html=True)
+        r1[1].markdown(kpi(L("ymax"), f"{f(R['Y']):.2f}", f"Y/Ym · Ky = {P['Ky']:.2f}"), unsafe_allow_html=True)
+        st.write("")
+        r2 = st.columns(2, gap="small")
+        r2[0].markdown(kpi(L("kskw"), f"{f(R['Ks']):.2f} / {f(R['Kw']):.2f}",
+                           f"GDE_S = {f(R['GDE_S']):.2f} · GDE_W = {f(R['GDE_W']):.2f}"), unsafe_allow_html=True)
+        r2[1].markdown(kpi(L("tsalt"), f"{f(R['t_salt']):.1f} {L('years')}", "θ·Z / (f·Λ), Z = 1 m"),
+                       unsafe_allow_html=True)
 
-    # 选中灌区信息卡 + 应用按钮
-    if sel_r:
-        r = REGIONS[sel_r]
-        name  = r["name_" + lang]
-        desc  = r["desc_" + lang]
-        e0r   = r["E0_range"]; e0d = r["E0_default"]
-        sir   = r["SI_range"]; sid = r["SI_default"]
-        sgr   = r["Sg_range"]; sgd = r["Sg_default"]
-        hvr   = r["hv_range"]; hvd = r["hv_default"]
-        ir    = r["I_range"];  id_ = r["I_default"]
-        mur   = r["mu_range"]; mud = r["mu_default"]
-        h  = t["region_params_" + lang]
-        cr = crop_display_names[r["crop_default"]][lang]
+    st.markdown(f'<div class="sec">{L("crit")}</div>', unsafe_allow_html=True)
+    cc = st.columns(4, gap="small")
+    cc[0].markdown(kpi("D* · Eq. (13)", f"{fmt_d(f(R['Dstar']))} m", "GDE_W = GDE_S"), unsafe_allow_html=True)
+    cc[1].markdown(kpi("D_EC′ · Eq. (15a)", f"{fmt_d(f(R['Dec']))} m",
+                       "Ks = 1" if ss.lang == "en" else "Ks 达到 1"), unsafe_allow_html=True)
+    cc[2].markdown(kpi("D_Kw · Eq. (15a)", f"{fmt_d(f(R['Dkw']))} m",
+                       "Kw = 1" if ss.lang == "en" else "Kw 达到 1"), unsafe_allow_html=True)
+    cc[3].markdown(kpi("dc · " + L("eco"), f"{dc:.2f} m", "hv + Dp"), unsafe_allow_html=True)
 
-        if lang == "cn":
-            rows = [
-                ("潜在蒸发量 E₀ (m/yr)",   f"{e0r[0]}–{e0r[1]}", f"{e0d}"),
-                ("灌溉水矿化度 SI (mg/L)",  f"{sir[0]}–{sir[1]}", f"{sid}"),
-                ("地下水矿化度 Sg (mg/L)",  f"{sgr[0]}–{sgr[1]}", f"{sgd}"),
-                ("灌溉定额 I (m)",           f"{ir[0]}–{ir[1]}",   f"{id_}"),
-                ("土壤毛管系数 μ",           f"{mur[0]}–{mur[1]}", f"{mud}"),
-                ("植被根系厚度 hv (m)",      f"{hvr[0]}–{hvr[1]}", f"{hvd}"),
-                ("典型作物", "—", cr),
-            ]
-        else:
-            rows = [
-                ("Potential Evap. E₀ (m/yr)",      f"{e0r[0]}–{e0r[1]}", f"{e0d}"),
-                ("Irrigation Salinity SI (mg/L)",   f"{sir[0]}–{sir[1]}", f"{sid}"),
-                ("Groundwater Salinity Sg (mg/L)",  f"{sgr[0]}–{sgr[1]}", f"{sgd}"),
-                ("Irrigation Quota I (m)",           f"{ir[0]}–{ir[1]}",   f"{id_}"),
-                ("Soil Capillary Coeff. μ",          f"{mur[0]}–{mur[1]}", f"{mud}"),
-                ("Root Thickness hv (m)",            f"{hvr[0]}–{hvr[1]}", f"{hvd}"),
-                ("Typical Crop", "—", cr),
-            ]
-        TH = 'style="background:#0f4a5a;color:#cfeef4;font-weight:600;padding:7px 12px;text-align:left;font-size:0.75rem;letter-spacing:0.3px;"'
-        TD = 'style="padding:7px 12px;color:#31454e;border-bottom:1px solid #ecf2f4;"'
-        TD_ALT = 'style="padding:7px 12px;color:#31454e;border-bottom:1px solid #ecf2f4;background:#f6fafb;"'
-        TD_B = 'style="padding:7px 12px;color:#31454e;border-bottom:1px solid #ecf2f4;"'
-        rows_html = "".join(
-            f"<tr><td {TD if i%2==0 else TD_ALT}>{p}</td>"
-            f"<td {TD if i%2==0 else TD_ALT}>{rng}</td>"
-            f"<td {TD_B if i%2==0 else TD_ALT}><b style='color:#0f6b7d'>{dv}</b></td></tr>"
-            for i, (p, rng, dv) in enumerate(rows)
-        )
-        st.markdown(f"""
-        <div class="region-card">
-          <div class="region-name"><span class="region-dot"></span>{name}</div>
-          <div class="region-desc">{desc}</div>
-          <table class="param-table" style="width:100%;border-collapse:collapse;font-size:0.81rem;border-radius:8px;overflow:hidden;">
-            <tr><th {TH}>{h[0]}</th><th {TH}>{h[1]}</th><th {TH}>{h[2]}</th></tr>
-            {rows_html}
-          </table>
-        </div>
-        """, unsafe_allow_html=True)
-
-        st.markdown("")
-        if st.button(t["apply_btn"][lang], type="primary", use_container_width=True):
-            st.session_state._do_apply = True
-            st.rerun()  # 全页重跑以更新侧边栏滑块
-
-        if not st.session_state._do_apply and st.session_state.get("_just_applied"):
-            st.success(t["apply_ok"][lang])
-            st.session_state._just_applied = False
-
-with main_tab1:
-    map_tab_fragment(lang)
-
-
-# ─────────────────────────────────────────────
-# TAB 2：计算结果与敏感性分析
-# ─────────────────────────────────────────────
-with main_tab2:
-
-    # 当前灌区提示
-    if st.session_state.sel_region:
-        rn = REGIONS[st.session_state.sel_region]["name_" + lang]
-        st.info(f"{'当前参考灌区' if lang == 'cn' else 'Current Reference Region'}: **{rn}**")
-
-    # ---- 结果指标卡 ----
-    st.markdown(f'<div class="section-header">📊 {t["res_header"][lang]}</div>', unsafe_allow_html=True)
-
-    if D_opt is not None:
-        triggered = (abs(D_opt - dc) < 1e-9)
-        card1_cls = "metric-card danger" if triggered else "metric-card"
-        status_label = t["status_trigger"][lang] if triggered else t["status_unconstrained"][lang]
-        st.markdown(f"""
-        <div class="metric-grid">
-          <div class="{card1_cls}">
-            <span class="metric-icon">🎯</span>
-            <div class="metric-label">{t['metric_D_opt'][lang]}</div>
-            <div class="metric-value">{D_opt:.2f} m</div>
-            <span class="metric-status">{status_label}</span>
-          </div>
-          <div class="metric-card success">
-            <span class="metric-icon">📐</span>
-            <div class="metric-label">{t['metric_D_unc'][lang]}</div>
-            <div class="metric-value">{D_unc:.2f} m</div>
-          </div>
-          <div class="metric-card warning">
-            <span class="metric-icon">🌿</span>
-            <div class="metric-label">{t['metric_dc'][lang]}</div>
-            <div class="metric-value">{dc:.2f} m</div>
-          </div>
-        </div>
-        """, unsafe_allow_html=True)
-
-        # 横向对比图
-        BLUE = "#12808f"; GREEN = "#8fb8c2"; ORANGE = "#c98a3b"
-        fig_bar = go.Figure()
-        bar_items = [
-            ("dc",    dc,    ORANGE, f"dc = {dc:.2f} m"),
-            ("D_unc", D_unc, GREEN,  ("无约束" if lang=="cn" else "Unc.") + f" = {D_unc:.2f} m"),
-            ("D*",    D_opt, BLUE,   f"D* = {D_opt:.2f} m"),
-        ]
-        for _, val, col, lbl in bar_items:
-            fig_bar.add_trace(go.Bar(
-                x=[val], y=[lbl], orientation="h",
-                marker_color=col, marker_line_width=0,
-                text=[f"{val:.2f} m"], textposition="inside",
-                textfont=dict(color="white", size=13),
-                hovertemplate=f"<b>{lbl}</b><extra></extra>",
-                showlegend=False,
-            ))
-        x_ax = "深度 (m)" if lang == "cn" else "Depth (m)"
-        fig_bar.update_layout(
-            height=155, margin=dict(l=10, r=20, t=8, b=8),
-            paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="#ffffff", barmode="overlay",
-            xaxis=dict(title=x_ax, showgrid=False, zeroline=False, tickfont=dict(size=11)),
-            yaxis=dict(showgrid=False, tickfont=dict(size=11)),
-        )
-        st.plotly_chart(fig_bar, use_container_width=True, config={"displayModeBar": False})
-
-    else:
-        st.markdown(f'<div class="error-card">{t["err_msg"][lang]}</div>', unsafe_allow_html=True)
-
-    # ---- 公式 ----
-    with st.expander(f"📐 {t['formula_header'][lang]} — {t['formula_caption'][lang]}", expanded=False):
-        c1, c2 = st.columns(2)
-        with c1:
-            st.latex(r"D^* = \min\!\left(d_c,\; D_{\text{unc}}\right)")
-            st.latex(r"D_{\text{unc}} = -\frac{1}{\mu}\ln\!\left(-\frac{N/M + \Psi/\Phi}{2\lambda E_0}\right)")
-        with c2:
-            st.latex(r"M = -\frac{\alpha\theta b S_g}{100\,K_y\rho_s f\delta I}")
-            st.latex(r"N = 1 - \frac{b}{100K_y}\!\left(\frac{\alpha\theta S_I(1-(1-f)\delta)}{\rho_s f\delta}+\beta-EC'\right)")
-
-    # ---- 敏感性分析 ----
-    st.markdown("---")
-    st.markdown(f'<div class="section-header">📈 {t["sens_header"][lang]}</div>', unsafe_allow_html=True)
-
-    LCOL = "#12808f"; GCOL = "#9cc3cd"; RCOL = "#b3462e"
-
-    def sens_chart(x_arr, y_opt, y_unc, x_label, dc_val, cur_x, cur_y):
+    # curves
+    xmax = float(min(max(dc + 0.3, dopt + 1.5, 3.0), 6.0))
+    D = np.linspace(0.0, xmax, 1201)
+    S = om.state(P, D)
+    yb = (BANDS[0.05][0], BANDS[0.05][1])
+    g1, g2 = st.columns(2, gap="medium")
+    with g1:
+        st.markdown(f'<div class="sec">{L("fig1")}</div>', unsafe_allow_html=True)
         fig = go.Figure()
-        fig.add_trace(go.Scatter(
-            x=x_arr, y=y_unc, name="D_unc" if lang=="en" else "无约束埋深",
-            line=dict(color=GCOL, width=1.5, dash="dot"),
-            hovertemplate=f"{x_label}: %{{x:.1f}}<br>D_unc=%{{y:.2f}} m<extra></extra>",
-        ))
-        fig.add_hline(y=dc_val, line=dict(color=RCOL, width=1.5, dash="dash"),
-                      annotation_text=f"dc={dc_val:.2f} m",
-                      annotation_font=dict(color=RCOL, size=10))
-        fig.add_trace(go.Scatter(
-            x=x_arr, y=y_opt, name="D*",
-            line=dict(color=LCOL, width=2.5),
-            fill="tozeroy", fillcolor="rgba(18,128,143,0.08)",
-            hovertemplate=f"{x_label}: %{{x:.1f}}<br>D*=%{{y:.2f}} m<extra></extra>",
-        ))
-        if cur_y is not None:
-            fig.add_trace(go.Scatter(
-                x=[cur_x], y=[cur_y], mode="markers", showlegend=False,
-                marker=dict(color=LCOL, size=10, line=dict(color="white", width=2)),
-                hovertemplate=f"{x_label}=%{{x:.2f}}, D*=%{{y:.2f}} m<extra></extra>",
-            ))
-        fig.update_layout(
-            height=320, margin=dict(l=10, r=20, t=18, b=8),
-            paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="#ffffff",
-            legend=dict(orientation="h", y=1.05, x=1, xanchor="right", font=dict(size=11)),
-            xaxis=dict(title=x_label, showgrid=True, gridcolor="#e7eef1", tickfont=dict(size=11)),
-            yaxis=dict(title="D* (m)", showgrid=True, gridcolor="#e7eef1", tickfont=dict(size=11)),
-            hovermode="x unified",
-        )
-        return fig
+        if np.isfinite(yb[0]):
+            fig.add_vrect(x0=yb[0], x1=yb[1], fillcolor=BAND, line_width=0, layer="below")
+        fig.add_trace(go.Scatter(x=D, y=S["Y"], name="Y/Ym", line=dict(color=YIELD, width=2.6),
+                                 hovertemplate="%{y:.3f}"))
+        fig.add_trace(go.Scatter(x=D, y=S["Ks"], name="Ks", line=dict(color=SALT, width=1.6),
+                                 hovertemplate="%{y:.3f}"))
+        fig.add_trace(go.Scatter(x=D, y=S["Kw"], name="Kw", line=dict(color=WATER, width=1.6, dash="dash"),
+                                 hovertemplate="%{y:.3f}"))
+        vline(fig, dopt, ACCENT, "solid", "D_opt")
+        if dc < xmax:
+            vline(fig, dc, MUTED, "dot", "dc")
+        base_layout(fig, L("depth"), L("coef"))
+        fig.update_yaxes(range=[0, 1.05])
+        fig.update_xaxes(range=[0, xmax])
+        st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
+    with g2:
+        st.markdown(f'<div class="sec">{L("fig2")}</div>', unsafe_allow_html=True)
+        fig = go.Figure()
+        if np.isfinite(yb[0]):
+            fig.add_vrect(x0=yb[0], x1=yb[1], fillcolor=BAND, line_width=0, layer="below")
+        fig.add_trace(go.Scatter(x=D, y=S["GDE_S"], name="GDE_S", line=dict(color=SALT, width=1.8),
+                                 hovertemplate="%{y:.3f}"))
+        fig.add_trace(go.Scatter(x=D, y=S["GDE_W"], name="GDE_W", line=dict(color=WATER, width=1.8, dash="dash"),
+                                 hovertemplate="%{y:.3f}"))
+        vline(fig, dopt, ACCENT, "solid", "D_opt")
+        base_layout(fig, L("depth"), L("elas"))
+        ymax_e = float(np.nanmax([np.nanmax(S["GDE_W"]), np.nanmax(np.where(D > max(dopt - 0.6, 0.3), S["GDE_S"], np.nan)), 0.5]))
+        fig.update_yaxes(range=[0, min(ymax_e * 1.1, 3.0)])
+        fig.update_xaxes(range=[0, xmax])
+        st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
+    st.markdown(f'<div class="cap">{L("fig_cap")}</div>', unsafe_allow_html=True)
 
-    ts1, ts2, ts3 = st.tabs([t["tab_sg"][lang], t["tab_e0"][lang], t["tab_si"][lang]])
+    c1, c2 = st.columns(2, gap="medium")
+    with c1:
+        st.markdown(f'<div class="sec">{L("bands")}</div>', unsafe_allow_html=True)
+        rows = "".join(f"<tr><td>{int(x*100)}%</td><td>{fmt_range(*BANDS[x])}</td>"
+                       f"<td>{(BANDS[x][1]-BANDS[x][0]):.2f}</td></tr>" for x in (0.01, 0.02, 0.05, 0.10))
+        st.markdown(f'<table class="plain"><tr><th>{L("loss")}</th><th>{L("range")}</th><th>{L("width")}</th></tr>'
+                    f'{rows}</table>', unsafe_allow_html=True)
+    with c2:
+        st.markdown(f'<div class="sec">{L("agg")}</div>', unsafe_allow_html=True)
+        st.markdown(
+            '<table class="plain"><tr><th>M (1/m)</th><th>N</th><th>Φ (1/m)</th><th>Ψ</th><th>Λ (m)</th></tr>'
+            f'<tr><td>{f(R["M"]):.3f}</td><td>{f(R["N"]):.3f}</td><td>{f(R["Phi"]):.3f}</td>'
+            f'<td>{f(R["Psi"]):.3f}</td><td>{f(R["Lam"]):.3f}</td></tr></table>', unsafe_allow_html=True)
+        st.markdown('<div class="cap" style="margin-top:6px">Ks = min(1, M·ETg + N) · Kw = min(1, Φ·ETg + Ψ) · '
+                    'Λ = δI + δaIa + rpPa</div>', unsafe_allow_html=True)
+        out = dict(inputs=P, results={k: (None if not np.isfinite(f(R[k])) else round(f(R[k]), 4))
+                                      for k in ("Dopt", "Dhi", "Dstar", "Dec", "Dkw", "dc", "Ks", "Kw", "Y",
+                                                "GDE_S", "GDE_W", "M", "N", "Phi", "Psi", "t_salt")},
+                   case=REGIME[reg][0][1],
+                   yield_loss_bands={f"{int(x*100)}%": [round(v, 3) for v in BANDS[x]] for x in BANDS})
+        st.write("")
+        st.download_button(L("download"), json.dumps(out, ensure_ascii=False, indent=1),
+                           file_name="optimal_groundwater_depth.json", mime="application/json")
 
-    with ts1:
-        sg_arr = np.linspace(1000, 8000, 80)
-        fig = sens_chart(
-            sg_arr,
-            [calc_D_star(E0, SI, sg, dc, Ky, b, EC_prime, I_irr, mu)[1] for sg in sg_arr],
-            [calc_D_star(E0, SI, sg, dc, Ky, b, EC_prime, I_irr, mu)[0] for sg in sg_arr],
-            "Sg (mg/L)", dc, Sg, D_opt,
-        )
-        st.plotly_chart(fig, use_container_width=True)
+# ---------------------------------------------------------------------------
+# Tab 2 — parameter effects
+# ---------------------------------------------------------------------------
+with tab_sens:
+    c1, c2 = st.columns([1, 2], vertical_alignment="bottom")
+    with c1:
+        sk = st.selectbox(L("sens_param"), SENS_KEYS, format_func=lambda k: pick(PSPEC[k][2]), key="sens_key_" + ss.lang)
+    _, _, lab, unit, lo, hi, *_ = PSPEC[sk]
+    cur = P[sk]
+    span_lo, span_hi = max(lo, cur * 0.5), min(hi, cur * 1.5) if cur > 0 else hi
+    if span_hi <= span_lo:
+        span_lo, span_hi = lo, hi
+    xs = np.linspace(span_lo, span_hi, 121)
+    PP = dict(P)
+    PP[sk] = xs
+    RS = om.solve(PP)
+    # 5 % band for each x
+    Dg = np.arange(0.0, dc + 1e-9, 0.005)
+    PPg = {k: (v[:, None] if np.ndim(v) else v) for k, v in PP.items()}
+    Yg = om.state(PPg, Dg[None, :])["Y"]
+    ok = Yg >= 0.95 * Yg.max(axis=1, keepdims=True) - 1e-12
+    blo = Dg[ok.argmax(axis=1)]
+    bhi = Dg[ok.shape[1] - 1 - ok[:, ::-1].argmax(axis=1)]
+    xl = pick(lab) + ("" if unit == "–" else f" ({unit})")
+    fig = go.Figure()
+    fig.add_trace(go.Scatter(x=np.r_[xs, xs[::-1]], y=np.r_[bhi, blo[::-1]], fill="toself", fillcolor=BAND,
+                             line=dict(width=0), name=("减产 ≤ 5%" if ss.lang == "cn" else "Yield loss ≤ 5%"),
+                             hoverinfo="skip"))
+    cl = lambda a: np.where(np.isfinite(a) & (a <= dc + 1), np.broadcast_to(a, xs.shape), np.nan)
+    fig.add_trace(go.Scatter(x=xs, y=cl(RS["Dstar"]), name="D*", line=dict(color=MUTED, width=1.2, dash="dash"),
+                             hovertemplate="%{y:.2f}"))
+    fig.add_trace(go.Scatter(x=xs, y=cl(RS["Dec"]), name="D_EC′", line=dict(color=SALT, width=1.2, dash="dot"),
+                             hovertemplate="%{y:.2f}"))
+    fig.add_trace(go.Scatter(x=xs, y=cl(RS["Dkw"]), name="D_Kw", line=dict(color=WATER, width=1.2, dash="dot"),
+                             hovertemplate="%{y:.2f}"))
+    fig.add_trace(go.Scatter(x=xs, y=np.broadcast_to(RS["Dopt"], xs.shape), name="D_opt", line=dict(color=YIELD, width=2.6),
+                             hovertemplate="%{y:.2f}"))
+    fig.add_trace(go.Scatter(x=[cur], y=[dopt], mode="markers", showlegend=False, hoverinfo="skip",
+                             marker=dict(size=10, color=ACCENT, line=dict(color="white", width=2))))
+    base_layout(fig, xl, L("depth"), height=400)
+    fig.update_yaxes(range=[0, min(dc + 0.3, 6)])
+    st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
+    st.markdown(f'<div class="cap">{L("sens_cap")}</div>', unsafe_allow_html=True)
 
-    with ts2:
-        e0_arr = np.linspace(1.0, 3.0, 80)
-        fig = sens_chart(
-            e0_arr,
-            [calc_D_star(e, SI, Sg, dc, Ky, b, EC_prime, I_irr, mu)[1] for e in e0_arr],
-            [calc_D_star(e, SI, Sg, dc, Ky, b, EC_prime, I_irr, mu)[0] for e in e0_arr],
-            "E₀ (m)", dc, E0, D_opt,
-        )
-        st.plotly_chart(fig, use_container_width=True)
+    st.markdown(f'<div class="sec">{L("mc")}</div>', unsafe_allow_html=True)
+    m1, m2, m3 = st.columns([2, 1.3, 1.3], vertical_alignment="bottom")
+    with m1:
+        mode = st.radio(L("mc_mode"), ["paper", "rel"], horizontal=True, key="mc_mode_" + ss.lang,
+                        format_func=lambda k: L("mc_paper") if k == "paper" else L("mc_rel"))
+    with m2:
+        rel = st.select_slider(L("mc_relw"), [0.05, 0.10, 0.15, 0.20, 0.30], value=0.10,
+                               format_func=lambda v: f"±{int(v*100)}%", disabled=(mode == "paper"), key="mc_rel_" + ss.lang)
+    with m3:
+        nmc = st.select_slider(L("mc_n"), [5000, 20000, 50000], value=20000, key="mc_n_sel")
+    if mode == "paper" and ss.preset in om.DISTRICTS:
+        rng_ = om.district_ranges(ss.preset)
+        # centre the paper ranges on the current values if the user changed them
+        rng_ = {k: (lo_ - v + P[k], P[k], hi_ - v + P[k]) for k, (lo_, v, hi_) in rng_.items()}
+        rng_ = {k: (max(a, 0.0), b, c) for k, (a, b, c) in rng_.items()}
+    else:
+        if mode == "paper":
+            st.caption(L("mc_nopreset"))
+            rel = 0.10
+        rng_ = om.relative_ranges(P, rel)
+    MC = om.solve(om.sample(P, rng_, n=nmc, seed=20261126))
+    q = np.quantile(MC["Dopt"], [0.05, 0.5, 0.95])
+    shares = [100 * float(np.mean(MC["reg"] == i)) for i in range(5)]
+    k1, k2 = st.columns([1, 2], gap="medium")
+    with k1:
+        st.markdown(kpi(L("mc_q"), f"{q[0]:.2f} / {q[1]:.2f} / {q[2]:.2f} m", L("mc_cap")), unsafe_allow_html=True)
+        st.write("")
+        rows = "".join(f"<tr><td>{pick(REGIME[i][0])}</td><td>{shares[i]:.0f}%</td></tr>"
+                       for i in range(5) if shares[i] >= 0.5)
+        st.markdown(f'<table class="plain"><tr><th>{L("mc_share")}</th><th></th></tr>{rows}</table>',
+                    unsafe_allow_html=True)
+    with k2:
+        fig = go.Figure(go.Histogram(x=np.clip(MC["Dopt"], 0, dc), nbinsx=60, marker_color="#9db8d6",
+                                     marker_line=dict(color="white", width=0.5), hovertemplate="%{x}<br>%{y}<extra></extra>"))
+        for v, d_ in zip(q, ("dot", "solid", "dot")):
+            fig.add_vline(x=v, line=dict(color=ACCENT, width=1.3, dash=d_))
+        base_layout(fig, L("depth"), L("count"), height=300)
+        fig.update_layout(hovermode="closest", showlegend=False, bargap=0)
+        st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
 
-    with ts3:
-        si_arr = np.linspace(100, 3000, 80)
-        fig = sens_chart(
-            si_arr,
-            [calc_D_star(E0, si, Sg, dc, Ky, b, EC_prime, I_irr, mu)[1] for si in si_arr],
-            [calc_D_star(E0, si, Sg, dc, Ky, b, EC_prime, I_irr, mu)[0] for si in si_arr],
-            "SI (mg/L)", dc, SI, D_opt,
-        )
-        st.plotly_chart(fig, use_container_width=True)
+# ---------------------------------------------------------------------------
+# Tab 3 — districts
+# ---------------------------------------------------------------------------
 
-# ====== 页脚访问计数 ======
-st.markdown("---")
+
+@st.cache_data(show_spinner=False)
+def district_table():
+    out = {}
+    for k in om.DISTRICTS:
+        p = om.district_params(k)
+        r = om.solve(p)
+        mc = om.solve(om.sample(p, om.district_ranges(k), n=50000, seed=20261126))
+        out[k] = dict(dopt=float(r["Dopt"]), dhi=float(r["Dhi"]), reg=int(r["reg"]), dc=float(r["dc"]),
+                      q=[float(x) for x in np.quantile(mc["Dopt"], [0.05, 0.95])])
+    return out
+
+
+with tab_dist:
+    st.markdown(f'<div class="cap">{L("dist_cap")}</div>', unsafe_allow_html=True)
+    if ss.get("just_loaded"):
+        st.toast(f'{L("loaded")}: {pick(DIST_NAME[ss.just_loaded])}')
+        ss.just_loaded = None
+    DT = district_table()
+    keys = list(om.DISTRICTS)
+    sel = ss.preset
+    fig = go.Figure(go.Scattergeo(
+        lat=[om.DISTRICTS[k]["lat"] for k in keys], lon=[om.DISTRICTS[k]["lon"] for k in keys],
+        text=[pick(DIST_NAME[k]) for k in keys], customdata=keys, mode="markers+text",
+        textposition=["top center", "bottom center", "top center", "bottom center", "top center"],
+        textfont=dict(size=11, color=INK),
+        marker=dict(size=[15 if k == sel else 11 for k in keys],
+                    color=[ACCENT if k == sel else "#a0522d" for k in keys],
+                    line=dict(color="white", width=1.5)),
+        hovertemplate="%{text}<extra></extra>"))
+    fig.update_geos(projection_type="natural earth", showcountries=True, countrycolor="#d9dde3",
+                    showcoastlines=True, coastlinecolor="#b8c0ca", landcolor="#f3f4f6", showland=True,
+                    showocean=True, oceancolor="#eaf1f8", showframe=False, lataxis_range=[10, 55],
+                    lonaxis_range=[15, 125])
+    fig.update_layout(height=340, margin=dict(l=0, r=0, t=0, b=0), paper_bgcolor="rgba(0,0,0,0)",
+                      dragmode=False)
+    st.plotly_chart(fig, width="stretch", config={"displayModeBar": False, "scrollZoom": False})
+    bcols = st.columns(len(keys), gap="small")
+    for bc, k in zip(bcols, keys):
+        bc.button(pick(DIST_SHORT[k]), key=f"load_{k}", on_click=pick_district, args=(k,), width="stretch",
+                  type="primary" if k == sel else "secondary")
+
+    hdr = (f'<tr><th>{L("col_d")}</th><th>Sg (mg/L)</th><th>dc (m)</th>'
+           f'<th>D_opt (m)</th><th>{L("col_case")}</th><th>{L("col_mc")}</th><th>{L("col_rep")}</th></tr>')
+    rows = ""
+    for k in keys:
+        d, t_ = om.DISTRICTS[k], DT[k]
+        dv = f'{t_["dopt"]:.2f}' if t_["reg"] != om.PLATEAU else f'{t_["dopt"]:.2f}–{t_["dhi"]:.2f}'
+        rep = d["reported"]
+        rows += (f'<tr><td>{pick(DIST_NAME[k])}</td><td class="nw">{d["Sg"][0]}–{d["Sg"][2]}</td>'
+                 f'<td>{t_["dc"]:.2f}</td><td class="nw"><b>{dv}</b></td><td>{pick(REGIME[t_["reg"]][0])}</td>'
+                 f'<td class="nw">{t_["q"][0]:.2f}–{t_["q"][1]:.2f}</td>'
+                 f'<td class="nw">{rep["dopt"]}<br><span style="color:#6b7280">{rep["range"]}</span></td></tr>')
+    st.markdown(f'<div style="overflow-x:auto"><table class="plain">{hdr}{rows}</table></div>',
+                unsafe_allow_html=True)
+    st.write("")
+    for k in keys:
+        st.markdown(f'<div class="cap"><b>{pick(DIST_NAME[k])}</b> — {pick(DIST_NOTE[k])}</div>',
+                    unsafe_allow_html=True)
+
+# ---------------------------------------------------------------------------
+# Tab 4 — method
+# ---------------------------------------------------------------------------
+METHOD_TXT = {
+    "cn": """
+**模型。** 以地下水埋深 *D* 为决策变量，最大化灌区作物年净收益，并以生态红线 *d*<sub>c</sub> 约束埋深（式 6）。
+产量按 FAO 形式 *Y*/*Y*<sub>m</sub> = 1 − *K*<sub>y</sub>(1 − *K*<sub>s</sub>·*K*<sub>w</sub>)，其中盐分系数 *K*<sub>s</sub>
+来自根区年盐分平衡（含生育期外灌水与降水淋洗），水分系数 *K*<sub>w</sub> 来自生育期水量平衡；
+两者都是潜水蒸发 *ET*<sub>g</sub> 的线性函数，并以 1 为上限。
+
+**最优性条件。** 内部最优处两种“埋深弹性”相等：*GDE*<sub>W</sub> = *GDE*<sub>S</sub>，给出式 (13)。
+当某个系数先达到 1 时，最优点落在盐分界限 *D*<sub>EC′</sub> 或水分界限 *D*<sub>Kw</sub> 上（式 15a），
+完整解为式 (15b)。*K*<sub>s</sub>·*K*<sub>w</sub> 的对数对 *ET*<sub>g</sub> 是凹函数，因此产量只有一个峰（或一个平顶），式 (15b) 即全局最优。
+
+**适用范围与局限。** 稳态、一维、年/季平均；单一作物；不含渍害项（盐分不受限时模型不给出浅水位下限）；
+最优基于产量，未计排水、抽水与供水成本；不适用于受海水入侵、地下水矿化度随排水深度变化的滨海带。
+结果宜作为以垂向水盐通量为主的内陆灌区的长期规划目标。
+""",
+    "en": """
+**Model.** Groundwater depth *D* is the decision variable; the annual net benefit of crop production is maximized
+subject to the ecological threshold *d*<sub>c</sub> (Eq. 6). Yield follows the FAO form
+*Y*/*Y*<sub>m</sub> = 1 − *K*<sub>y</sub>(1 − *K*<sub>s</sub>·*K*<sub>w</sub>). The salinity coefficient *K*<sub>s</sub> comes
+from the annual root-zone salt balance (including off-season irrigation and rainfall leaching) and the water
+coefficient *K*<sub>w</sub> from the growing-season water balance; both are linear in phreatic ET (*ET*<sub>g</sub>) and capped at one.
+
+**Optimality.** At an interior optimum the two groundwater depth elasticities are equal, *GDE*<sub>W</sub> = *GDE*<sub>S</sub>,
+which gives Eq. (13). Where one coefficient reaches one first, the optimum lies on the salinity bound *D*<sub>EC′</sub>
+or the water bound *D*<sub>Kw</sub> (Eq. 15a); the full solution is Eq. (15b). Since ln(*K*<sub>s</sub>·*K*<sub>w</sub>) is
+concave in *ET*<sub>g</sub>, yield has a single peak (or a single flat top) and Eq. (15b) is the global maximum.
+
+**Scope and limitations.** Steady state, one-dimensional, annual/seasonal averages; one crop; no waterlogging term
+(no shallow limit where salinity is not limiting); yield-based, without drainage, pumping or supply costs; not for
+coastal zones where seawater intrusion makes groundwater salinity depend on the drainage depth. Use the result as a
+long-term planning target for inland districts dominated by vertical water and salt fluxes.
+""",
+}
+with tab_method:
+    c1, c2 = st.columns([1, 1.3], gap="large")
+    with c1:
+        st.markdown(METHOD_TXT[ss.lang], unsafe_allow_html=True)
+    with c2:
+        for eq in (
+            r"ET_g(D)=\lambda E_0\,e^{-\mu D}",
+            r"K_s=\min(1,\;M\,ET_g+N)",
+            r"K_w=\min(1,\;\Phi\,ET_g+\Psi)",
+            r"M=-\frac{b}{100K_y}\cdot\frac{\alpha\theta}{\rho_s}\cdot\frac{S_g}{f\Lambda}",
+            r"N=1-\frac{b}{100K_y}\left[\frac{\alpha\theta}{\rho_s}\cdot\frac{S_I\,X}{f\Lambda}+\beta-EC'\right]",
+            r"X=I+I_a-(1-f)(\delta I+\delta_a I_a),\qquad \Lambda=\delta I+\delta_a I_a+r_pP_a",
+            r"\Phi=\frac{\varepsilon}{W_m},\qquad \Psi=\frac{I(1-\delta)+P_g+\tau I_a}{W_m}",
+            r"D^*=-\frac{1}{\mu}\ln\!\left[-\frac{1}{2\lambda E_0}\left(\frac{N}{M}+\frac{\Psi}{\Phi}\right)\right]",
+            r"D_{EC'}=\frac{1}{\mu}\ln\frac{\lambda E_0 M}{1-N},\qquad D_{Kw}=\frac{1}{\mu}\ln\frac{\lambda E_0\Phi}{1-\Psi}",
+            r"D_{opt}=\min\left\{\max(D^*,D_{Kw}),\;D_{EC'},\;d_c\right\}",
+            r"d_c=h_v+D_p",
+        ):
+            st.latex(eq)
+        st.caption("α = 2.156, β = 0.616 (ECe = αθS/ρs + β)")
+    with st.expander("全球潜水植被利用地下水的研究（稳定同位素）" if ss.lang == "cn"
+                     else "Studies identifying groundwater use by vegetation (stable isotopes)"):
+        st.image("Table2_Isotopes.png", width="stretch")
+        st.caption("Orellana, F., Verma, P., Loheide, S. P., Daly, E. (2012). Rev. Geophys. 50, RG3003, Table 2.")
+    st.markdown('<div class="cap">Ma, Y., Zhu, T., Cai, X. Optimal Groundwater Depth in Arid Irrigation Areas: '
+                'A Closed-form Solution. (under revision)</div>', unsafe_allow_html=True)
+
+# footer
 st.markdown("""
-<div style="text-align:center; padding:0.6rem 0 1rem; color:#5b7681; font-size:0.82rem;">
-  <img src="https://visitor-badge.laobi.icu/badge?page_id=yunluhaha.optimal-groundwater&left_color=%230c2f3a&right_color=%2312808f&left_text=%E8%AE%BF%E5%AE%A2%E6%95%B0"
-       alt="访客数" style="height:22px; vertical-align:middle; border-radius:4px;"/>
+<div style="text-align:center; padding:1.6rem 0 0.6rem;">
+  <img src="https://visitor-badge.laobi.icu/badge?page_id=yunluhaha.optimal-groundwater&left_color=%236b7280&right_color=%232b6cb0&left_text=%E8%AE%BF%E5%AE%A2%E6%95%B0"
+       alt="visitors" style="height:20px; vertical-align:middle;"/>
 </div>
 """, unsafe_allow_html=True)

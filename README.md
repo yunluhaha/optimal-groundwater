@@ -22,4 +22,5 @@ After changing `ogd_model.py` or the texts in `cal_H_app.py`, port the change to
 python tools/precompute.py
 python tools/gen_i18n.py
 python tools/parity_cases.py && node tools/parity_test.js
+python tools/stamp_version.py   # after any change under docs/: version tag so browsers reload all files together
 ```

@@ -1,5 +1,5 @@
 /* Web Worker: runs the joint sampling off the main thread so the page stays responsive. */
-importScripts('model.js', 'mc_core.js');
+importScripts('model.js' + self.location.search, 'mc_core.js' + self.location.search);
 
 self.onmessage = function (e) {
   var m = e.data;

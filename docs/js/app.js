@@ -24,6 +24,12 @@
   const REL_OPTS = [0.05, 0.10, 0.15, 0.20, 0.30];
   const SHARE_LABELS = ['D*', 'D_EC′', 'D_Kw', 'dc'];
   const DIST_KEYS = Object.keys(OGD.DISTRICTS);
+  // version stamp of this release (?v=..., see tools/stamp_version.py), passed on to the worker's scripts
+  const ASSET_V = (function () {
+    const el = document.querySelector('script[src*="js/app.js"]');
+    const m = el && /\?v=\w+/.exec(el.getAttribute('src'));
+    return m ? m[0] : '';
+  })();
   const PSPEC = {};
   T.PARAMS.forEach(function (p) { PSPEC[p[0]] = p; });
   const LANG_KEY = 'ogd_lang';
@@ -676,7 +682,7 @@
     if (!workerOK) return null;
     if (!worker) {
       try {
-        worker = new Worker('js/mc_worker.js');
+        worker = new Worker('js/mc_worker.js' + ASSET_V);
         worker.onmessage = onWorkerMessage;
         worker.onerror = function (e) {
           if (e && e.preventDefault) e.preventDefault();

@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
 """Generate docs/js/i18n.js (all page texts, Chinese + English) from cal_H_app.py.
 
-The module-level constants TXT, REGIME, DIST_NAME, DIST_SHORT, DIST_NOTE, PARAMS, GROUPS,
-SENS_KEYS and METHOD_TXT are read from cal_H_app.py with the ast module (the Streamlit
+The module-level constants TXT, REGIME, DIST_NAME, DIST_SHORT, DIST_NOTE, CROP_NAME, PARAMS,
+GROUPS, SENS_KEYS and METHOD_TXT are read from cal_H_app.py with the ast module (the Streamlit
 app is not imported or run), so the static page carries the texts over verbatim.
 Strings that cal_H_app.py writes inline in the page code are listed in INLINE below
 (copied verbatim); strings the static page needs in addition are in ADDED.
@@ -25,29 +25,20 @@ import ogd_model as om  # noqa: E402
 
 APP = os.path.join(ROOT, "cal_H_app.py")
 OUT = os.path.join(ROOT, "docs", "js", "i18n.js")
-NAMES = ("TXT", "REGIME", "DIST_NAME", "DIST_SHORT", "DIST_NOTE", "PARAMS", "GROUPS", "SENS_KEYS",
+NAMES = ("TXT", "REGIME", "DIST_NAME", "DIST_SHORT", "DIST_NOTE", "CROP_NAME", "PARAMS", "GROUPS", "SENS_KEYS",
          "METHOD_TXT")
 
 # Texts written inline in cal_H_app.py (verbatim), (cn, en)
 INLINE = {
-    "plateau_hi_dc": "d<sub>c</sub>",
-    "plateau_hi_kw": "D<sub>Kw</sub>",
-    "plateau_note": ("本例中 {lo}–{hi} m（D_EC′ 至 {hi_name}）均不减产。",
-                     " Here yield is not reduced from {lo} to {hi} m (D_EC′ to {hi_name})."),
+    "plateau_note": ("本例中 {lo}–{hi} m 均不减产。",
+                     " Here yield is not reduced from {lo} to {hi} m."),
     "ks1": ("Ks 达到 1", "Ks = 1"),
     "kw1": ("Kw 达到 1", "Kw = 1"),
     "band_legend": ("减产 ≤ 5%", "Yield loss ≤ 5%"),
-    "shares": [("最优埋深在 D*（式13）", "Optimum at D* (Eq. 13)"),
-               ("最优埋深在 D_EC′", "Optimum at D_EC′"),
-               ("最优埋深在 D_Kw", "Optimum at D_Kw"),
-               ("最优埋深在 dc", "Optimum at dc")],
     "method_cap": ("D* 为两种埋深弹性相等处的埋深；D<sub>EC′</sub>、D<sub>Kw</sub> 分别为盐分系数、水分系数刚达到 1 时的埋深；"
                    "d<sub>c</sub> 为生态红线。完整推导见论文。",
                    "D*: depth where the two elasticities are equal; D<sub>EC′</sub>, D<sub>Kw</sub>: depths at which the "
                    "salinity and water coefficients reach one; d<sub>c</sub>: ecological threshold. See the paper for the derivation."),
-    "iso_title": ("全球潜水植被利用地下水的研究（稳定同位素）",
-                  "Studies identifying groundwater use by vegetation (stable isotopes)"),
-    "iso_caption": "Orellana, F., Verma, P., Loheide, S. P., Daly, E. (2012). Rev. Geophys. 50, RG3003, Table 2.",
     "citation": "Ma, Y., Zhu, T., Cai, X. Optimal Groundwater Depth in Arid Irrigation Areas: "
                 "A Closed-form Solution. (under revision)",
 }
@@ -109,6 +100,7 @@ def main():
         "DIST_NAME": f["DIST_NAME"],
         "DIST_SHORT": f["DIST_SHORT"],
         "DIST_NOTE": f["DIST_NOTE"],
+        "CROP_NAME": f["CROP_NAME"],
         "PARAMS": f["PARAMS"],
         "GROUPS": f["GROUPS"],
         "SENS_KEYS": f["SENS_KEYS"],

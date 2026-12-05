@@ -5,7 +5,7 @@
  * Joint sampling ("Parameter effects" tab): the page shows the Python results stored in
  * data/precomputed.json when the selected preset is a district whose parameters are all
  * unmodified (|p - preset| <= 1e-9, the app's own "modified" test), the range mode is
- * "paper" and the sample size equals the paper's n (200,000 Hetao, 100,000 others). Any
+ * "paper". The sample size is always the paper's n (200,000 Hetao, 100,000 others). Any
  * other setting is computed live in a Web Worker (js/mc_worker.js); if workers are not
  * available it runs on the main thread after the "computing" state has been painted.
  */
@@ -22,7 +22,7 @@
 
   const LOSSES = [0.01, 0.02, 0.05, 0.1];
   const REL_OPTS = [0.05, 0.10, 0.15, 0.20, 0.30];
-  const N_OPTS = [20000, 100000, 200000];
+  const SHARE_LABELS = ['D*', 'D_EC′', 'D_Kw', 'dc'];
   const DIST_KEYS = Object.keys(OGD.DISTRICTS);
   const PSPEC = {};
   T.PARAMS.forEach(function (p) { PSPEC[p[0]] = p; });
@@ -37,7 +37,6 @@
     sensKey: 'Sg',
     mcMode: 'paper',
     relIdx: 1,              // ±10 %
-    nByPreset: {},          // sample size chosen per preset (cal_H_app.py: key=f"mc_n_{preset}")
     groupOpen: {}
   };
   T.GROUPS.forEach(function (g) { S.groupOpen[g[0]] = !!g[2]; });
@@ -87,7 +86,6 @@
   function fmtRange(a, b) { return (isFinite(a) && isFinite(b)) ? f2(a) + '–' + f2(b) : '—'; }
   // values shown on the page: '—' where the model gives nan (or inf, unless inf is meaningful)
   function fmtV(x, d) { return isFinite(x) ? pyFixed(x, d === undefined ? 2 : d) : '—'; }
-  function fmtInf(x, d) { return x !== x ? '—' : (isFinite(x) ? pyFixed(x, d) : (x > 0 ? '∞' : '−∞')); }
   function pymax(a, b) { return b > a ? b : a; }     // Python builtin max(a, b)
   function pymin(a, b) { return b < a ? b : a; }     // Python builtin min(a, b)
 
@@ -110,7 +108,6 @@
   }
   function decimals(fmt) { const m = /\.(\d+)f/.exec(fmt); return m ? +m[1] : 2; }
   function paperN(k) { return OGD.PAPER_N[k] || OGD.PAPER_N_OTHER; }
-  function nFor(k) { return S.nByPreset[k] !== undefined ? S.nByPreset[k] : paperN(k); }
   function isDistrict(k) { return Object.prototype.hasOwnProperty.call(OGD.DISTRICTS, k); }
   function plainP() {
     const o = {};
@@ -123,8 +120,8 @@
     return OGD.PARAM_KEYS.filter(function (k) { return Math.abs(S.P[k] - ref[k]) > 1e-9; });
   }
   function kpi(k, v, s) {
-    return '<div class="kpi"><div class="k">' + k + '</div><div class="v">' + v + '</div><div class="s">' +
-      (s || '') + '</div></div>';
+    return '<div class="kpi"><div class="k">' + k + '</div><div class="v">' + v + '</div>' +
+      (s ? '<div class="s">' + s + '</div>' : '') + '</div>';
   }
 
   // ------------------------------------------------------------------ Plotly helpers
@@ -189,6 +186,10 @@
       const gkey = g[0];
       html += '<details class="grp" data-g="' + gkey + '"' + (S.groupOpen[gkey] ? ' open' : '') + '>' +
         '<summary>' + esc(pick(g[1])) + '</summary><div class="grp-body">';
+      if (gkey === 'crop') {
+        html += '<div class="field crop-field"><label for="crop">' + esc(L('crop')) + '</label>' +
+          '<select id="crop"></select><p class="cap">' + esc(L('crop_note')) + '</p></div>';
+      }
       T.PARAMS.forEach(function (p) {
         if (p[1] !== gkey) return;
         const k = p[0], unit = p[3], help = pick(p[8]);
@@ -226,8 +227,30 @@
     });
   }
 
+  // crop selector: shows the crop whose EC', b and Ky equal the current values, else "custom values"
+  function syncCrop() {
+    const sel = $('crop');
+    if (!sel) return;
+    const cur = OGD.cropOf(S.P) || 'custom';
+    const keys = Object.keys(OGD.CROPS).concat(cur === 'custom' ? ['custom'] : []);
+    sel.innerHTML = keys.map(function (k) {
+      return '<option value="' + k + '">' + esc(k === 'custom' ? L('crop_custom') : pick(T.CROP_NAME[k])) + '</option>';
+    }).join('');
+    sel.value = cur;
+  }
+
+  function onCropSelect(sel) {
+    const c = OGD.CROPS[sel.value];
+    if (!c) return;
+    Object.keys(c).forEach(function (k) { clearTimeout(typeTimers[k]); S.P[k] = c[k]; });
+    syncInputs(null);
+    updateSidebarStatus();
+    scheduleRender(true);
+  }
+
   function updateSidebarStatus() {
     $('preset').value = S.preset;
+    syncCrop();
     const ch = changedKeys();
     $('modified').hidden = ch.length === 0;
     $('modified-txt').textContent = L('modified') + ': ' + ch.length;
@@ -311,7 +334,10 @@
     });
     const groups = $('groups');
     groups.addEventListener('input', function (e) { if (e.target.matches('input[data-k]')) onParamInput(e.target); });
-    groups.addEventListener('change', function (e) { if (e.target.matches('input[data-k]')) onParamCommit(e.target); });
+    groups.addEventListener('change', function (e) {
+      if (e.target.matches('input[data-k]')) onParamCommit(e.target);
+      else if (e.target.id === 'crop') onCropSelect(e.target);
+    });
     groups.addEventListener('focusout', function (e) { if (e.target.matches('input[data-k]')) onParamCommit(e.target); });
     groups.addEventListener('keydown', function (e) {
       const el = e.target;
@@ -415,8 +441,7 @@
     const name = pick(T.REGIME[reg][0]);
     let note = pick(T.REGIME[reg][1]);
     if (reg === OGD.PLATEAU) {
-      const hiName = dhi >= dc - 1e-9 ? T.INLINE.plateau_hi_dc : T.INLINE.plateau_hi_kw;
-      note += pick(T.INLINE.plateau_note).replace('{lo}', f2(dopt)).replace('{hi}', f2(dhi)).replace('{hi_name}', hiName);
+      note += pick(T.INLINE.plateau_note).replace('{lo}', f2(dopt)).replace('{hi}', f2(dhi));
     }
     const tagCls = reg === OGD.ECO ? 'tag warn' : 'tag';
     $('hero').innerHTML = '<div class="hero"><div class="k">' + L('dopt') + '</div><div class="v">' + f2(dopt) +
@@ -425,30 +450,24 @@
     const b = function (x) { return BANDS[String(x)]; };
     const b5 = b(0.05);
     $('kpis').innerHTML =
-      kpi(L('band5'), fmtRange(b5[0], b5[1]) + ' m',
-        '1%: ' + fmtRange(b(0.01)[0], b(0.01)[1]) + ' m · 10%: ' + fmtRange(b(0.1)[0], b(0.1)[1]) + ' m') +
-      kpi(L('ymax'), fmtV(R.Y), 'Y/Ym · Ky = ' + f2(P.Ky)) +
-      kpi(L('kskw'), fmtV(R.Ks) + ' / ' + fmtV(R.Kw), 'GDE_S = ' + fmtV(R.GDE_S) + ' · GDE_W = ' + fmtV(R.GDE_W)) +
-      kpi(L('tsalt'), fmtInf(R.t_salt, 1) + ' ' + L('years'), 'θ·Z / (f·Λ), Z = 1 m');
+      kpi(L('band5'), fmtRange(b5[0], b5[1]) + ' m') +
+      kpi(L('ymax'), fmtV(R.Y)) +
+      kpi(L('kskw'), fmtV(R.Ks) + ' / ' + fmtV(R.Kw));
 
     $('crit').innerHTML =
-      kpi('D* · Eq. (13)', fmtD(R.Dstar) + ' m', 'GDE_W = GDE_S') +
-      kpi('D_EC′ · Eq. (15a)', fmtD(R.Dec) + ' m', pick(T.INLINE.ks1)) +
-      kpi('D_Kw · Eq. (15a)', fmtD(R.Dkw) + ' m', pick(T.INLINE.kw1)) +
+      kpi('D*', fmtD(R.Dstar) + ' m', 'GDE_W = GDE_S') +
+      kpi('D_EC′', fmtD(R.Dec) + ' m', pick(T.INLINE.ks1)) +
+      kpi('D_Kw', fmtD(R.Dkw) + ' m', pick(T.INLINE.kw1)) +
       kpi('dc · ' + L('eco'), f2(dc) + ' m', 'hv + Dp');
 
-    // loss-band table and aggregated coefficients
+    // loss-band table
     let rows = '';
     LOSSES.forEach(function (x) {
       const r = b(x);
-      rows += '<tr><td>' + Math.trunc(x * 100) + '%</td><td>' + fmtRange(r[0], r[1]) + '</td><td>' +
-        (isFinite(r[0]) && isFinite(r[1]) ? f2(r[1] - r[0]) : '—') + '</td></tr>';
+      rows += '<tr><td>' + Math.trunc(x * 100) + '%</td><td>' + fmtRange(r[0], r[1]) + '</td></tr>';
     });
-    $('bands').innerHTML = '<table class="plain"><tr><th>' + L('loss') + '</th><th>' + L('range') + '</th><th>' +
-      L('width') + '</th></tr>' + rows + '</table>';
-    $('agg').innerHTML = '<table class="plain"><tr><th>M (1/m)</th><th>N</th><th>Φ (1/m)</th><th>Ψ</th><th>Λ (m)</th></tr>' +
-      '<tr><td>' + fmtInf(R.M, 3) + '</td><td>' + fmtInf(R.N, 3) + '</td><td>' + fmtInf(R.Phi, 3) + '</td><td>' +
-      fmtInf(R.Psi, 3) + '</td><td>' + fmtInf(R.Lam, 3) + '</td></tr></table>';
+    $('bands').innerHTML = '<table class="plain"><tr><th>' + L('loss') + '</th><th>' + L('range') + '</th></tr>' +
+      rows + '</table>';
 
     // curves
     const xmax = pymin(pymax(pymax(dc + 0.3, dopt + 1.5), 3.0), 6.0);
@@ -492,7 +511,7 @@
     LOSSES.forEach(function (x) {
       bands[Math.trunc(x * 100) + '%'] = c.BANDS[String(x)].map(function (v) { return isFinite(v) ? pyRound(v, 3) : null; });
     });
-    const out = { inputs: c.P, results: results, case: T.REGIME[R.reg][0][1], yield_loss_bands: bands };
+    const out = { inputs: c.P, crop: OGD.cropOf(c.P), results: results, case: T.REGIME[R.reg][0][1], yield_loss_bands: bands };
     const blob = new Blob([JSON.stringify(out, null, 1)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
@@ -569,25 +588,20 @@
       if (S.mcMode === 'paper') { nopreset = true; rel = 0.10; }
       ranges = OGD.relativeRanges(P, rel);
     }
-    const n = nFor(S.preset);
-    const usePre = S.mcMode === 'paper' && dist && changedKeys().length === 0 && n === paperN(S.preset);
-    return { P: P, ranges: ranges, n: n, nopreset: nopreset, usePre: usePre, hasItot: 'Itot' in ranges,
-      key: JSON.stringify([P, ranges, n]) };
+    const n = paperN(S.preset);
+    const usePre = S.mcMode === 'paper' && dist && changedKeys().length === 0;
+    return { P: P, ranges: ranges, n: n, nopreset: nopreset, usePre: usePre, key: JSON.stringify([P, ranges, n]) };
   }
 
   function renderMcControls() {
     document.querySelectorAll('input[name="mc-mode"]').forEach(function (r) { r.checked = r.value === S.mcMode; });
-    const relEl = $('mc-rel'), nEl = $('mc-n'), relDisabled = S.mcMode === 'paper';
+    const relEl = $('mc-rel'), relDisabled = S.mcMode === 'paper';
     relEl.value = S.relIdx;
     relEl.disabled = relDisabled;
     relEl.parentNode.classList.toggle('disabled', relDisabled);
     const relTxt = '±' + Math.trunc(REL_OPTS[S.relIdx] * 100) + '%';
     $('mc-rel-out').textContent = relTxt;
     relEl.setAttribute('aria-valuetext', relTxt);
-    const n = nFor(S.preset);
-    nEl.value = Math.max(0, N_OPTS.indexOf(n));
-    $('mc-n-out').textContent = String(n);
-    nEl.setAttribute('aria-valuetext', String(n));
     const showNo = S.mcMode === 'paper' && !isDistrict(S.preset);
     $('mc-nopreset').hidden = !showNo;
     $('mc-nopreset').textContent = L('mc_nopreset');
@@ -598,7 +612,6 @@
       r.addEventListener('change', function () { if (r.checked) { S.mcMode = r.value; renderMcControls(); requestMC(); } });
     });
     $('mc-rel').addEventListener('input', function () { S.relIdx = +this.value; renderMcControls(); requestMC(); });
-    $('mc-n').addEventListener('input', function () { S.nByPreset[S.preset] = N_OPTS[+this.value]; renderMcControls(); requestMC(); });
     $('sens-key').addEventListener('change', function () { S.sensKey = this.value; dirty[1] = true; renderTab(1); });
   }
 
@@ -732,15 +745,13 @@
     shownKey = spec.key;
     const SM = res.summary, COV = res.coverage;
     $('mc-panel').dataset.source = res.source || 'live';
-    const cap = L('mc_cap') + (spec.hasItot ? ' ' + L('mc_cap_hetao') : '');
-    let html = kpi(L('mc_q'), f2(SM.mean) + ' <small style="font-size:1rem;color:#4b5563">(' + f2(SM.p25) + '–' +
-      f2(SM.p75) + ')</small> m', cap);
-    $('mc-kpi').innerHTML = html;
+    $('mc-kpi').innerHTML = kpi(L('mc_q'), f2(SM.mean) + ' <small style="font-size:1rem;color:#4b5563">(' +
+      f2(SM.p25) + '–' + f2(SM.p75) + ')</small> m', L('mc_cap'));
 
     const grp = [SM.at_star, SM.at_ec, SM.at_kw, SM.at_dc];
     let rows = '';
     grp.forEach(function (v, i) {
-      if (i < 3 || v >= 0.5) rows += '<tr><td>' + pick(T.INLINE.shares[i]) + '</td><td>' + pyFixed(v, 0) + '%</td></tr>';
+      if (i < 3 || v >= 0.5) rows += '<tr><td>' + SHARE_LABELS[i] + '</td><td>' + pyFixed(v, 0) + '%</td></tr>';
     });
     $('mc-share').innerHTML = '<table class="plain wrap"><tr><th>' + L('mc_share') + '</th><th></th></tr>' + rows + '</table>';
 
@@ -778,35 +789,14 @@
   }
 
   // ------------------------------------------------------------------ tab 3: districts
-  const LIVE_DIST = {};
-  let liveDistQueued = false;
+  // central solve at mid-range values (Python result from data/precomputed.json when loaded)
   function districtStats(k) {
     if (PRE && PRE[k]) {
       const e = PRE[k];
-      return { dopt: num(e.central.Dopt), reg: e.central.reg, dc: num(e.central.dc),
-        mean: num(e.summary.mean), p25: num(e.summary.p25), p75: num(e.summary.p75) };
+      return { dopt: num(e.central.Dopt), reg: e.central.reg, dc: num(e.central.dc) };
     }
     const r = OGD.solve(OGD.districtParams(k));
-    const base = { dopt: r.Dopt, reg: r.reg, dc: r.dc, mean: NaN, p25: NaN, p75: NaN, missing: true };
-    if (preState === 'failed') {
-      if (LIVE_DIST[k]) return Object.assign(base, LIVE_DIST[k], { missing: false });
-      queueLiveDistricts();
-    }
-    return base;
-  }
-  // fallback when data/precomputed.json cannot be loaded: same sampling, JS random stream
-  function queueLiveDistricts() {
-    if (liveDistQueued) return;
-    liveDistQueued = true;
-    const todo = DIST_KEYS.slice();
-    (function next() {
-      const k = todo.shift();
-      if (!k) { if (S.tab === 2) { dirty[2] = true; renderTab(2); } else dirty[2] = true; return; }
-      const p = OGD.districtParams(k);
-      const sm = OGD.summary(OGD.solveMany(OGD.sample(p, OGD.districtRanges(k), paperN(k), OGD.MC_SEED)));
-      LIVE_DIST[k] = { mean: sm.mean, p25: sm.p25, p75: sm.p75 };
-      setTimeout(next, 20);
-    })();
+    return { dopt: r.Dopt, reg: r.reg, dc: r.dc };
   }
 
   function renderDistricts() {
@@ -840,14 +830,12 @@
     }).join('');
 
     const hdr = '<tr><th>' + L('col_d') + '</th><th>Sg (mg/L)</th><th>dc (m)</th><th>D_opt (m)</th><th>' +
-      L('col_case') + '</th><th>' + L('col_mc') + '</th><th>' + L('col_rep') + '</th></tr>';
+      L('col_case') + '</th><th>' + L('col_rep') + '</th></tr>';
     let rows = '';
     keys.forEach(function (k) {
       const d = OGD.DISTRICTS[k], t = districtStats(k), rep = d.reported;
-      const mc = t.missing ? '…' : f2(t.mean) + '<br><span class="sub">' + f2(t.p25) + '–' + f2(t.p75) + '</span>';
       rows += '<tr><td>' + esc(pick(T.DIST_NAME[k])) + '</td><td class="nw">' + d.Sg[0] + '–' + d.Sg[2] + '</td>' +
         '<td>' + f2(t.dc) + '</td><td class="nw"><b>' + f2(t.dopt) + '</b></td><td>' + pick(T.REGIME[t.reg][0]) + '</td>' +
-        '<td class="nw">' + mc + '</td>' +
         '<td class="nw">' + rep.mean + '<br><span class="sub">' + rep.p25 + '–' + rep.p75 + '</span></td></tr>';
     });
     $('dist-table').innerHTML = '<table class="plain">' + hdr + rows + '</table>';
@@ -860,9 +848,6 @@
   function renderMethod() {
     $('t-method-cap').innerHTML = pick(T.INLINE.method_cap);
     $('method-txt').innerHTML = T.METHOD_HTML[li()];
-    $('t-iso').textContent = pick(T.INLINE.iso_title);
-    $('iso-img').alt = pick(T.INLINE.iso_title);
-    $('t-iso-cap').textContent = T.INLINE.iso_caption;
     $('t-citation').textContent = T.INLINE.citation;
   }
 
@@ -882,7 +867,6 @@
     $('t-fig2').textContent = L('fig2');
     $('t-figcap').textContent = L('fig_cap');
     $('t-bands').textContent = L('bands');
-    $('t-agg').textContent = L('agg');
     $('download').textContent = L('download');
     $('t-sens-param').textContent = L('sens_param');
     const ss = $('sens-key');
@@ -896,7 +880,6 @@
     $('t-mc-paper').textContent = L('mc_paper');
     $('t-mc-rel').textContent = L('mc_rel');
     $('t-mc-relw').textContent = L('mc_relw');
-    $('t-mc-n').textContent = L('mc_n');
     $('mc-busy').textContent = A('computing');
   }
 

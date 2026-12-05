@@ -237,6 +237,32 @@ for _d in DISTRICTS.values():
         _d.setdefault(_k, _v)
 
 
+# ---------------------------------------------------------------------------
+# Crops: salinity threshold EC' (dS/m) and slope b (% per dS/m) from FAO-56 Table 23
+# (= FAO-29 Table 4), seasonal yield response factor Ky from FAO-56 Table 24.
+# ---------------------------------------------------------------------------
+CROPS = {
+    "spring_wheat": dict(ECp=6.0, b=7.1, Ky=1.15),
+    "winter_wheat": dict(ECp=6.0, b=7.1, Ky=1.05),
+    "maize": dict(ECp=1.7, b=12.0, Ky=1.25),
+    "cotton": dict(ECp=7.7, b=5.2, Ky=0.85),
+    "sugar_beet": dict(ECp=7.0, b=5.9, Ky=1.0),
+    "sorghum": dict(ECp=6.8, b=16.0, Ky=0.9),
+    "soybean": dict(ECp=5.0, b=20.0, Ky=0.85),
+    "alfalfa": dict(ECp=2.0, b=7.3, Ky=1.1),
+    "potato": dict(ECp=1.7, b=12.0, Ky=1.1),
+    "sugarcane": dict(ECp=1.7, b=5.9, Ky=1.2),
+}
+
+
+def crop_of(p):
+    """First crop whose EC', b and Ky all equal those of p (within 1e-9), else None."""
+    for key, c in CROPS.items():
+        if all(abs(float(p[k]) - v) <= 1e-9 for k, v in c.items()):
+            return key
+    return None
+
+
 def district_params(key):
     d = DISTRICTS[key]
     return {k: (d[k][1] if isinstance(d[k], tuple) else d[k]) for k in PARAM_KEYS}

@@ -10,6 +10,8 @@
  * histogram counts) and grid-search band ends must match exactly up to RTOL.
  * Prints max abs / rel error per field; exit code 1 on any failure.
  * Add --perf for the timing / live-hetao check.
+ * CROPS and cropOf() are compared with ogd_model.CROPS / crop_of() by running Python
+ * directly (python3, python or py; or the interpreter named in $PYTHON).
  */
 'use strict';
 const fs = require('fs');
@@ -107,6 +109,34 @@ for (const d of Object.keys(C.DISTRICTS)) {
 }
 cmp('const.DISTRICTS.order', deepEq(Object.keys(OGD.DISTRICTS), Object.keys(C.DISTRICTS)), true, '');
 cmp('current_value(Itot)', OGD.currentValue(OGD.districtParams('hetao'), 'Itot'), C.current_value_Itot, '');
+
+// ---------------------------------------------------------------- crops (live python dump)
+{
+  const probes = [];
+  for (const d of Object.keys(OGD.DISTRICTS)) probes.push(OGD.districtParams(d));
+  for (const k of Object.keys(OGD.CROPS)) {
+    const c = OGD.CROPS[k];
+    probes.push(Object.assign({}, c), Object.assign({}, c, { b: c.b + 1e-10 }), Object.assign({}, c, { Ky: c.Ky + 0.01 }));
+  }
+  const code = 'import json,sys; sys.path.insert(0, sys.argv[1]); import ogd_model as om; ' +
+    'pr = json.loads(sys.stdin.read()); ' +
+    'print(json.dumps({"CROPS": om.CROPS, "order": list(om.CROPS), "of": [om.crop_of(p) for p in pr]}))';
+  // first interpreter that runs ogd_model.py (Python 3); set PYTHON to choose one
+  let py = null, err = '';
+  for (const exe of [process.env.PYTHON, 'python3', 'python', 'py'].filter(Boolean)) {
+    try {
+      py = JSON.parse(require('child_process').execFileSync(exe, ['-c', code, path.join(__dirname, '..')],
+        { input: JSON.stringify(probes), encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] }));
+      break;
+    } catch (e) { err = exe + ': ' + String(e.message).split('\n').pop(); }
+  }
+  if (!py) cmp('crops.python', err, 'ok', 'python -c failed');
+  if (py) {
+    cmp('crops.order', deepEq(Object.keys(OGD.CROPS), py.order), true, '');
+    for (const k of py.order) cmp('crops.CROPS', deepEq(OGD.CROPS[k], py.CROPS[k]), true, k);
+    probes.forEach((p, i) => cmp('crops.cropOf', OGD.cropOf(p), py.of[i], JSON.stringify(p)));
+  }
+}
 
 // ---------------------------------------------------------------- cases
 const SOLVE_KEYS = ['M', 'N', 'Phi', 'Psi', 'Lam', 'L', 'salt_irr', 'w', 'Dstar', 'Dec', 'Dkw', 'dc', 'Dopt',

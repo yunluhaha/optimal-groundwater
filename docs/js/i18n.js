@@ -8,8 +8,8 @@ window.OGD_I18N = {
    "Optimal Groundwater Depth Calculator for Arid Irrigation Areas"
   ],
   "sub": [
-   "基于水文经济模型最优性条件的闭式解：在作物供水与土壤盐分之间取得平衡，并保护依赖地下水的天然植被。参数在左侧栏修改。",
-   "Closed-form solution from the optimality conditions of a hydro-economic model: balancing crop water supply against root-zone salinity while protecting groundwater-dependent vegetation. Edit parameters in the sidebar."
+   "干旱灌区最优地下水埋深的闭式解：兼顾作物供水、根区盐分与依赖地下水的天然植被。",
+   "Closed-form optimal groundwater depth for arid irrigation districts, balancing crop water supply, root-zone salinity and groundwater-dependent vegetation."
   ],
   "preset": [
    "参数预设",
@@ -59,14 +59,6 @@ window.OGD_I18N = {
    "盐分系数 Ks / 水分系数 Kw",
    "Salinity Ks / water Kw coefficient"
   ],
-  "tsalt": [
-   "盐分趋于稳态的时间常数",
-   "Salt-balance time constant"
-  ],
-  "years": [
-   "年",
-   "yr"
-  ],
   "depth": [
    "地下水埋深 (m)",
    "Groundwater depth (m)"
@@ -88,8 +80,8 @@ window.OGD_I18N = {
    "Depth elasticities GDE_W and GDE_S"
   ],
   "fig_cap": [
-   "阴影为减产不超过 5% 的埋深区间；竖线为最优埋深。",
-   "Shaded: depths with yield loss ≤ 5 %. Vertical line: optimal depth."
+   "阴影为减产 ≤ 5% 的埋深区间。",
+   "Shaded: depths with yield loss ≤ 5%."
   ],
   "bands": [
    "不同减产容许度下的埋深区间",
@@ -103,17 +95,9 @@ window.OGD_I18N = {
    "埋深区间 (m)",
    "Depth range (m)"
   ],
-  "width": [
-   "宽度 (m)",
-   "Width (m)"
-  ],
   "crit": [
    "关键埋深",
    "Characteristic depths"
-  ],
-  "agg": [
-   "聚合系数",
-   "Aggregated coefficients"
   ],
   "noyield": [
    "当前参数下各埋深产量均为零，请检查参数。",
@@ -128,8 +112,8 @@ window.OGD_I18N = {
    "Parameter to vary"
   ],
   "sens_cap": [
-   "其余参数保持当前值。实线为最优埋深，阴影为减产 ≤ 5% 区间；虚线为三个特征埋深。",
-   "Other parameters held at current values. Solid: optimal depth; shaded: yield loss ≤ 5 %; dashed: the three characteristic depths."
+   "其余参数保持当前值；阴影为减产 ≤ 5% 区间。",
+   "Other parameters held at current values; shaded: yield loss ≤ 5%."
   ],
   "mc": [
    "参数联合不确定性",
@@ -151,25 +135,17 @@ window.OGD_I18N = {
    "浮动幅度",
    "Relative range"
   ],
-  "mc_n": [
-   "抽样组数",
-   "Samples"
-  ],
   "mc_cap": [
-   "所有参数按三角分布联合抽样（众数取中值），生态红线 dc 固定。",
-   "All parameters sampled jointly from triangular distributions (mode at the central value); dc held fixed."
-  ],
-  "mc_cap_hetao": [
-   "河套按论文做法抽样全年灌水量，生育期灌水 I = 全年灌水量 − 秋浇 Ia。",
-   "For the HID, as in the paper, annual irrigation is sampled and I = annual irrigation − Ia."
+   "所有参数按三角分布联合抽样，dc 固定。",
+   "All parameters sampled jointly (triangular distributions); dc fixed."
   ],
   "mc_q": [
    "最优埋深 均值（25%–75% 分位）",
    "Optimal depth, mean (25th–75th percentile)"
   ],
   "mc_share": [
-   "最优埋深所在位置的比例",
-   "Share of combinations by location of the optimum"
+   "最优埋深所在位置",
+   "Where the optimum lies"
   ],
   "mc_cov": [
    "参数不确定下的管理区间",
@@ -184,8 +160,8 @@ window.OGD_I18N = {
    "Yield loss ≤ 10% in ≥ 90% of combinations"
   ],
   "mc_cov_cap": [
-   "按前 4 万组、5 mm 埋深网格计算；各组合的减产相对其自身最高产量。",
-   "From the first 40,000 combinations on a 5 mm depth grid; loss relative to each combination's own maximum yield."
+   "减产相对各参数组合自身的最高产量。",
+   "Loss relative to each combination's own maximum yield."
   ],
   "mc_nopreset": [
    "自定义参数没有论文范围，已改用当前值 ±10%。",
@@ -196,8 +172,8 @@ window.OGD_I18N = {
    "Samples"
   ],
   "dist_cap": [
-   "点击地图下方的灌区按钮即可把其参数载入计算器（也可在左侧“参数预设”中选择）。D_opt 为参数中值下的结果；“联合抽样”列为本程序按论文参数范围抽样（河套 20 万组、其余 10 万组）得到的最优埋深均值与 25%–75% 分位；最后一列为论文表3所列值。",
-   "Use the buttons below the map to load a district's parameters (or pick it under “Parameter preset” on the left). D_opt is computed at the mid-range values; the “joint sampling” column gives the mean and the 25th–75th percentiles of the optimal depth from the paper's parameter ranges (200,000 combinations for the HID, 100,000 for the others); the last column is Table 3 of the paper."
+   "点击灌区按钮载入其参数。D_opt 为参数中值下的结果；最后一列为论文表3按参数范围联合抽样得到的均值与 25%–75% 分位。",
+   "Click a district to load its parameters. D_opt is computed at mid-range values; the last column gives the mean and 25th–75th percentiles from joint sampling over the paper's ranges (Table 3)."
   ],
   "loaded": [
    "已载入",
@@ -211,17 +187,25 @@ window.OGD_I18N = {
    "情形",
    "Case"
   ],
-  "col_mc": [
-   "联合抽样 均值（P25–P75）",
-   "Joint sampling, mean (P25–P75)"
-  ],
   "col_rep": [
-   "论文表3",
-   "Paper Table 3"
+   "最优埋深 均值（P25–P75），论文表3",
+   "Optimal depth, mean (P25–P75), paper Table 3"
   ],
   "eco": [
    "生态红线",
    "Ecological threshold"
+  ],
+  "crop": [
+   "作物",
+   "Crop"
+  ],
+  "crop_custom": [
+   "自定义取值",
+   "Custom values"
+  ],
+  "crop_note": [
+   "EC′、b、Ky 取 FAO-56 表23–24 的值；作物需水量 Wm 与灌水量请改为当地该作物的数值。",
+   "EC′, b and Ky from FAO-56 Tables 23–24; set the crop water requirement Wm and irrigation amounts to local values for this crop."
   ]
  },
  "REGIME": {
@@ -231,8 +215,8 @@ window.OGD_I18N = {
     "Interior optimum, GDE_W = GDE_S"
    ],
    [
-    "盐分与供水同时限制产量，最优埋深是 GDE_W = GDE_S 的深度，由式(13)直接给出。",
-    "Salinity and water supply both limit yield; the optimum is the depth where GDE_W = GDE_S, given directly by Eq. (13)."
+    "盐分与供水同时限制产量，最优埋深处两者的边际影响相等。",
+    "Salinity and water supply both limit yield; at the optimum their marginal effects balance."
    ]
   ],
   "1": [
@@ -251,8 +235,8 @@ window.OGD_I18N = {
     "Salinity bound D_EC′ (no loss below it)"
    ],
    [
-    "盐分在 D_EC′ 以下不再减产，而在 D_Kw 以上作物需水仍能满足，两者之间任何埋深产量都不减；式(15b)取该区间最浅的深度 D_EC′。",
-    "Salinity stops reducing yield at D_EC′, while the crop water requirement is still met down to D_Kw; yield is not reduced at any depth between them, and Eq. (15b) takes D_EC′, the shallowest depth of that range."
+    "D_EC′ 以下盐分不再减产，作物需水仍能满足；最优埋深取无减产区间的最浅处 D_EC′。",
+    "Below D_EC′ salinity no longer reduces yield and the crop water requirement is still met; the optimum is D_EC′, the shallowest depth with no loss."
    ]
   ],
   "3": [
@@ -271,8 +255,8 @@ window.OGD_I18N = {
     "Ecological threshold dc binding"
    ],
    [
-    "经济最优深于生态红线，最优埋深取 dc 以保护依赖地下水的天然植被；与无约束最优相比减少的农业净收益，即这一生态约束的农业机会成本。",
-    "The economic optimum lies below the ecological threshold; the depth is held at dc to protect groundwater-dependent vegetation. The net farm benefit given up relative to the unconstrained optimum is the agricultural opportunity cost of this constraint."
+    "经济最优深于生态红线，埋深取 dc 以保护依赖地下水的天然植被。",
+    "The economic optimum lies below the ecological threshold; the depth is held at dc to protect groundwater-dependent vegetation."
    ]
   ]
  },
@@ -322,8 +306,8 @@ window.OGD_I18N = {
  },
  "DIST_NOTE": {
   "hetao": [
-   "论文主算例：春小麦，全年灌水 0.40 m = 生育期 0.25 m + 秋浇 0.15 m。",
-   "Main case of the paper: spring wheat; annual irrigation 0.40 m = 0.25 m in season + 0.15 m autumn irrigation."
+   "论文主算例：春小麦。",
+   "Main case of the paper: spring wheat."
   ],
   "qingtongxia": [
    "宁夏引黄灌区，冬灌参与洗盐。",
@@ -334,12 +318,54 @@ window.OGD_I18N = {
    "Winter leaching irrigation; relatively saline irrigation water."
   ],
   "indus": [
-   "小麦季外还灌溉夏季作物（Ia），淋洗根区，只有地下水位浅于 D_EC′ 时盐分才减产，更深时产量不减；实际的浅水位界限由渍害决定，模型未纳入渍害。",
-   "A summer crop is irrigated outside the wheat season (Ia) and leaches the root zone, so salinity reduces yield only where the water table is shallower than D_EC′; deeper water tables give no loss. In practice the shallow limit is set by waterlogging, which the model does not represent."
+   "夏季作物灌水（Ia）淋洗根区，只有水位浅于 D_EC′ 时盐分才减产；实际的浅水位界限由渍害决定，模型未纳入。",
+   "Summer-crop irrigation (Ia) leaches the root zone, so salinity reduces yield only above D_EC′; in practice the shallow limit is set by waterlogging, which the model does not include."
   ],
   "nile": [
-   "滨海带受海水入侵影响，地下水矿化度随排水深度变化，不满足模型假设，结果仅适用于远离海岸的北部区域。",
-   "Near the coast, seawater intrusion makes groundwater salinity depend on the drainage depth, which violates the model assumption; results apply only away from the coast."
+   "结果只适用于远离海岸、不受海水入侵影响的区域。",
+   "Results apply only away from the coast, outside the reach of seawater intrusion."
+  ]
+ },
+ "CROP_NAME": {
+  "spring_wheat": [
+   "春小麦",
+   "Spring wheat"
+  ],
+  "winter_wheat": [
+   "冬小麦",
+   "Winter wheat"
+  ],
+  "maize": [
+   "玉米",
+   "Maize"
+  ],
+  "cotton": [
+   "棉花",
+   "Cotton"
+  ],
+  "sugar_beet": [
+   "甜菜",
+   "Sugar beet"
+  ],
+  "sorghum": [
+   "高粱",
+   "Sorghum"
+  ],
+  "soybean": [
+   "大豆",
+   "Soybean"
+  ],
+  "alfalfa": [
+   "苜蓿",
+   "Alfalfa"
+  ],
+  "potato": [
+   "马铃薯",
+   "Potato"
+  ],
+  "sugarcane": [
+   "甘蔗",
+   "Sugarcane"
   ]
  },
  "PARAMS": [
@@ -373,8 +399,8 @@ window.OGD_I18N = {
    0.01,
    "%.4f",
    [
-    "ETg = λ·E₀·exp(−μD)，随土质而定",
-    "ETg = λ·E₀·exp(−μD); depends on soil texture"
+    "随土质而定",
+    "Depends on soil texture"
    ]
   ],
   [
@@ -628,8 +654,8 @@ window.OGD_I18N = {
    0.01,
    "%.2f",
    [
-    "FAO-33；春小麦 1.15",
-    "FAO-33; 1.15 for spring wheat"
+    "全生育期取值（FAO-33；FAO-56 表24）",
+    "Seasonal value (FAO-33; FAO-56 Table 24)"
    ]
   ],
   [
@@ -662,8 +688,8 @@ window.OGD_I18N = {
    0.1,
    "%.1f",
    [
-    "小麦 6.0 dS/m（FAO-29）",
-    "6.0 dS/m for wheat (FAO-29)"
+    "开始减产的土壤 ECe（FAO-29；FAO-56 表23）",
+    "Soil ECe at which yield starts to fall (FAO-29; FAO-56 Table 23)"
    ]
   ],
   [
@@ -763,8 +789,8 @@ window.OGD_I18N = {
   [
    "crop",
    [
-    "作物（小麦）",
-    "Crop (wheat)"
+    "作物",
+    "Crop"
    ],
    false
   ],
@@ -794,15 +820,13 @@ window.OGD_I18N = {
   "theta"
  ],
  "METHOD_HTML": [
-  "<p><strong>模型。</strong> 以地下水埋深 <em>D</em> 为决策变量，最大化灌区作物年净收益，并以生态红线 <em>d</em><sub>c</sub> 约束埋深（式 6）。产量按 FAO 形式 <em>Y</em>/<em>Y</em><sub>m</sub> = 1 − <em>K</em><sub>y</sub>(1 − <em>K</em><sub>s</sub>·<em>K</em><sub>w</sub>)，其中盐分系数 <em>K</em><sub>s</sub> 来自根区年盐分平衡（含生育期外灌水与降水淋洗），水分系数 <em>K</em><sub>w</sub> 来自生育期水量平衡；两者都是潜水蒸发 <em>ET</em><sub>g</sub> 的线性函数，并以 1 为上限。</p>\n<p><strong>最优性条件。</strong> 内部最优处两种“埋深弹性”相等：<em>GDE</em><sub>W</sub> = <em>GDE</em><sub>S</sub>，给出式 (13)。当某个系数先达到 1 时，最优点落在盐分界限 <em>D</em><sub>EC′</sub> 或水分界限 <em>D</em><sub>Kw</sub> 上（式 15a），完整解为式 (15b)。<em>K</em><sub>s</sub>·<em>K</em><sub>w</sub> 的对数对 <em>ET</em><sub>g</sub> 是凹函数，因此产量只有一个峰（或一个平顶），式 (15b) 即全局最优。</p>\n<p><strong>适用范围与局限。</strong> 稳态、一维、年/季平均，不反映年内水位波动；按单一作物计算（作物价格与种植面积只改变收益水平，不改变最优埋深），多作物地区可分别计算主要作物再综合；不含渍害项；最优基于产量，未计排水、抽水与供水成本。闭式解适用于地下水矿化度不随排水深度变化、以垂向水盐通量为主的内陆灌区（如河套、青铜峡、费尔干纳），不适用于受海水入侵的滨海带，也不适用于侧向地下水流相对于渗漏与毛管上升不可忽略的地区。结果是灌区或排水区尺度、生育期平均的目标埋深，用于多年的水位与盐分管理以及灌排设计中的筛选标准，并非每块田每天都须达到的水位。</p>",
-  "<p><strong>Model.</strong> Groundwater depth <em>D</em> is the decision variable; the annual net benefit of crop production is maximized subject to the ecological threshold <em>d</em><sub>c</sub> (Eq. 6). Yield follows the FAO form <em>Y</em>/<em>Y</em><sub>m</sub> = 1 − <em>K</em><sub>y</sub>(1 − <em>K</em><sub>s</sub>·<em>K</em><sub>w</sub>). The salinity coefficient <em>K</em><sub>s</sub> comes from the annual root-zone salt balance (including off-season irrigation and rainfall leaching) and the water coefficient <em>K</em><sub>w</sub> from the growing-season water balance; both are linear in phreatic ET (<em>ET</em><sub>g</sub>) and capped at one.</p>\n<p><strong>Optimality.</strong> At an interior optimum the two groundwater depth elasticities are equal, <em>GDE</em><sub>W</sub> = <em>GDE</em><sub>S</sub>, which gives Eq. (13). Where one coefficient reaches one first, the optimum lies on the salinity bound <em>D</em><sub>EC′</sub> or the water bound <em>D</em><sub>Kw</sub> (Eq. 15a); the full solution is Eq. (15b). Since ln(<em>K</em><sub>s</sub>·<em>K</em><sub>w</sub>) is concave in <em>ET</em><sub>g</sub>, yield has a single peak (or a single flat top) and Eq. (15b) is the global maximum.</p>\n<p><strong>Scope and limitations.</strong> Steady state, one-dimensional, annual and seasonal averages (within-year fluctuations of the water table are not represented); one crop (crop price and planted area change the level of the benefit but not the optimal depth; where several crops are grown, compute the main crops separately and combine); no waterlogging term; yield-based, without drainage, pumping or supply costs. The closed form applies where groundwater salinity does not depend on the drainage depth, as in inland districts dominated by vertical water and salt fluxes (e.g. Hetao, Qingtongxia, Fergana), but not in coastal zones affected by seawater intrusion or where lateral groundwater flow is significant relative to percolation and capillary rise. The result is a growing-season average target for an irrigation or drainage district, for managing water tables and salinity across years and as a screening threshold in irrigation and drainage design, not a level to be met in every field on every day.</p>"
+  "<p><strong>模型。</strong> 以地下水埋深 <em>D</em> 为决策变量，在生态红线 <em>d</em><sub>c</sub> 约束下最大化灌区作物年净收益。产量采用 FAO 形式，由盐分系数 <em>K</em><sub>s</sub>（根区年盐分平衡）与水分系数 <em>K</em><sub>w</sub>（生育期水量平衡）共同决定，二者都随潜水蒸发变化，上限为 1。</p>\n<p><strong>适用范围。</strong> 稳态、一维、年/季平均；单一作物（价格与面积不改变最优埋深）；不含渍害，未计排水、抽水与供水成本。适用于地下水矿化度不随排水深度变化、以垂向水盐通量为主的内陆灌区，不适用于受海水入侵的滨海带或侧向地下水流显著的地区。结果是灌区尺度、多年管理用的目标埋深，并非每块田每天都须达到的水位。</p>",
+  "<p><strong>Model.</strong> Groundwater depth <em>D</em> is chosen to maximize the annual net benefit of crop production, subject to the ecological threshold <em>d</em><sub>c</sub>. Yield follows the FAO form and depends on a salinity coefficient <em>K</em><sub>s</sub> (annual root-zone salt balance) and a water coefficient <em>K</em><sub>w</sub> (growing-season water balance), both driven by phreatic ET and capped at one.</p>\n<p><strong>Scope.</strong> Steady state, one-dimensional, annual and seasonal averages; one crop (price and area do not change the optimal depth); no waterlogging; drainage, pumping and supply costs not included. Applies to inland districts where groundwater salinity does not depend on the drainage depth and vertical water and salt fluxes dominate, not to coastal zones with seawater intrusion or where lateral groundwater flow is significant. The result is a district-scale target for multi-year management, not a level every field must meet every day.</p>"
  ],
  "INLINE": {
-  "plateau_hi_dc": "d<sub>c</sub>",
-  "plateau_hi_kw": "D<sub>Kw</sub>",
   "plateau_note": [
-   "本例中 {lo}–{hi} m（D_EC′ 至 {hi_name}）均不减产。",
-   " Here yield is not reduced from {lo} to {hi} m (D_EC′ to {hi_name})."
+   "本例中 {lo}–{hi} m 均不减产。",
+   " Here yield is not reduced from {lo} to {hi} m."
   ],
   "ks1": [
    "Ks 达到 1",
@@ -816,33 +840,10 @@ window.OGD_I18N = {
    "减产 ≤ 5%",
    "Yield loss ≤ 5%"
   ],
-  "shares": [
-   [
-    "最优埋深在 D*（式13）",
-    "Optimum at D* (Eq. 13)"
-   ],
-   [
-    "最优埋深在 D_EC′",
-    "Optimum at D_EC′"
-   ],
-   [
-    "最优埋深在 D_Kw",
-    "Optimum at D_Kw"
-   ],
-   [
-    "最优埋深在 dc",
-    "Optimum at dc"
-   ]
-  ],
   "method_cap": [
    "D* 为两种埋深弹性相等处的埋深；D<sub>EC′</sub>、D<sub>Kw</sub> 分别为盐分系数、水分系数刚达到 1 时的埋深；d<sub>c</sub> 为生态红线。完整推导见论文。",
    "D*: depth where the two elasticities are equal; D<sub>EC′</sub>, D<sub>Kw</sub>: depths at which the salinity and water coefficients reach one; d<sub>c</sub>: ecological threshold. See the paper for the derivation."
   ],
-  "iso_title": [
-   "全球潜水植被利用地下水的研究（稳定同位素）",
-   "Studies identifying groundwater use by vegetation (stable isotopes)"
-  ],
-  "iso_caption": "Orellana, F., Verma, P., Loheide, S. P., Daly, E. (2012). Rev. Geophys. 50, RG3003, Table 2.",
   "citation": "Ma, Y., Zhu, T., Cai, X. Optimal Groundwater Depth in Arid Irrigation Areas: A Closed-form Solution. (under revision)"
  },
  "ADDED": {

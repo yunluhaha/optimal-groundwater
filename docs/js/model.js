@@ -566,6 +566,33 @@
     return out;
   }
 
+  // ---------------------------------------------------------------------
+  // Crops (same data as ogd_model.CROPS): EC' (dS/m) and b (% per dS/m) from
+  // FAO-56 Table 23 (= FAO-29 Table 4), seasonal Ky from FAO-56 Table 24.
+  // ---------------------------------------------------------------------
+  var CROPS = {
+    spring_wheat: { ECp: 6.0, b: 7.1, Ky: 1.15 },
+    winter_wheat: { ECp: 6.0, b: 7.1, Ky: 1.05 },
+    maize: { ECp: 1.7, b: 12.0, Ky: 1.25 },
+    cotton: { ECp: 7.7, b: 5.2, Ky: 0.85 },
+    sugar_beet: { ECp: 7.0, b: 5.9, Ky: 1.0 },
+    sorghum: { ECp: 6.8, b: 16.0, Ky: 0.9 },
+    soybean: { ECp: 5.0, b: 20.0, Ky: 0.85 },
+    alfalfa: { ECp: 2.0, b: 7.3, Ky: 1.1 },
+    potato: { ECp: 1.7, b: 12.0, Ky: 1.1 },
+    sugarcane: { ECp: 1.7, b: 5.9, Ky: 1.2 }
+  };
+
+  /** First crop whose EC', b and Ky all equal those of p (within 1e-9), else null. */
+  function cropOf(p) {
+    var keys = Object.keys(CROPS);
+    for (var i = 0; i < keys.length; i++) {
+      var c = CROPS[keys[i]];
+      if (Math.abs(+p.ECp - c.ECp) <= 1e-9 && Math.abs(+p.b - c.b) <= 1e-9 && Math.abs(+p.Ky - c.Ky) <= 1e-9) return keys[i];
+    }
+    return null;
+  }
+
   function districtParams(key) {
     var d = DISTRICTS[key], out = {};
     PARAM_KEYS.forEach(function (k) { out[k] = Array.isArray(d[k]) ? d[k][1] : d[k]; });
@@ -613,6 +640,7 @@
     sample: sample, solveMany: solveMany, summary: summary, coverageBands: coverageBands,
     roundOut: roundOut, currentValue: currentValue, relativeRanges: relativeRanges,
     districtParams: districtParams, districtRanges: districtRanges, histogram: histogram,
+    CROPS: CROPS, cropOf: cropOf,
     // low-level helpers (exposed for tests and for the UI)
     arange: arange, mean: mean, quantile: quantile, makeRng: makeRng
   };

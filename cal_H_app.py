@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Optimal groundwater depth calculator (Streamlit).
 
-Model: ogd_model.py (closed form of the revised manuscript, Nov 2026).
+Model: ogd_model.py (closed form of the revised manuscript, 5 Dec 2026).
 Run locally:  streamlit run cal_H_app.py
 """
 import json
@@ -95,16 +95,24 @@ TXT = {
     "mc_n": ("抽样组数", "Samples"),
     "mc_cap": ("所有参数按三角分布联合抽样（众数取中值），生态红线 dc 固定。",
                "All parameters sampled jointly from triangular distributions (mode at the central value); dc held fixed."),
-    "mc_q": ("最优埋深 5% / 50% / 95% 分位", "Optimal depth, 5th / 50th / 95th percentile"),
-    "mc_share": ("最优点所在情形的比例", "Share of samples by case"),
+    "mc_cap_hetao": ("河套按论文做法抽样全年灌水量，生育期灌水 I = 全年灌水量 − 秋浇 Ia。",
+                     "For the HID, as in the paper, annual irrigation is sampled and I = annual irrigation − Ia."),
+    "mc_q": ("最优埋深 均值（25%–75% 分位）", "Optimal depth, mean (25th–75th percentile)"),
+    "mc_share": ("最优埋深所在位置的比例", "Share of combinations by location of the optimum"),
+    "mc_cov": ("参数不确定下的管理区间", "Management band under parameter uncertainty"),
+    "mc_cov5": ("≥80% 的组合减产 ≤ 5%", "Yield loss ≤ 5% in ≥ 80% of combinations"),
+    "mc_cov10": ("≥90% 的组合减产 ≤ 10%", "Yield loss ≤ 10% in ≥ 90% of combinations"),
+    "mc_cov_cap": ("按前 4 万组、5 mm 埋深网格计算；各组合的减产相对其自身最高产量。",
+                   "From the first 40,000 combinations on a 5 mm depth grid; loss relative to each combination's own maximum yield."),
     "mc_nopreset": ("自定义参数没有论文范围，已改用当前值 ±10%。", "Custom parameters have no ranges in the paper; using ±10 % around current values."),
     "count": ("组数", "Samples"),
-    "dist_cap": ("点击地图下方的灌区按钮即可把其参数载入计算器（也可在左侧“参数预设”中选择）。表中数值由本程序按论文参数实时计算，最后一列为论文表2所列值（最优埋深与 5–95% 范围）。",
+    "dist_cap": ("点击地图下方的灌区按钮即可把其参数载入计算器（也可在左侧“参数预设”中选择）。D_opt 为参数中值下的结果；“联合抽样”列为本程序按论文参数范围抽样（河套 20 万组、其余 10 万组）得到的最优埋深均值与 25%–75% 分位；最后一列为论文表3所列值。",
                  "Use the buttons below the map to load a district's parameters (or pick it under “Parameter preset” on the left). "
-                 "Values are computed live from the paper's parameters; the last column is Table 2 of the paper (optimum and 5–95% range)."),
+                 "D_opt is computed at the mid-range values; the “joint sampling” column gives the mean and the 25th–75th percentiles of the optimal depth "
+                 "from the paper's parameter ranges (200,000 combinations for the HID, 100,000 for the others); the last column is Table 3 of the paper."),
     "loaded": ("已载入", "Loaded"),
-    "col_d": ("灌区", "District"), "col_case": ("情形", "Case"), "col_mc": ("5–95% (m)", "5–95% (m)"),
-    "col_rep": ("论文表2", "Paper Table 2"),
+    "col_d": ("灌区", "District"), "col_case": ("情形", "Case"), "col_mc": ("联合抽样 均值（P25–P75）", "Joint sampling, mean (P25–P75)"),
+    "col_rep": ("论文表3", "Paper Table 3"),
     "eco": ("生态红线", "Ecological threshold"),
 }
 REGIME = {  # name, explanation
@@ -114,15 +122,15 @@ REGIME = {  # name, explanation
     om.SALINITY: (("盐分界限 D_EC′", "Salinity bound D_EC′"),
                   ("再加深已不能降低盐分胁迫，却继续减少毛管供水，最优埋深为根区盐分恰好降到耐盐阈值 EC′ 的深度。",
                    "Below this depth salinity no longer reduces yield but capillary supply keeps falling; the optimum is where root-zone salinity reaches EC′.")),
-    om.PLATEAU: (("无减产区间", "No-loss interval"),
-                 ("盐分在 D_EC′ 以下不再减产，而 D_Kw 以上供水已满足需水，两者之间产量不受影响；区间内可按排水成本等因素选择。",
-                  "Salinity stops reducing yield below D_EC′ and water demand is met above D_Kw; yield is not reduced between them, and the choice can follow drainage cost.")),
+    om.PLATEAU: (("盐分界限 D_EC′（其下不减产）", "Salinity bound D_EC′ (no loss below it)"),
+                 ("盐分在 D_EC′ 以下不再减产，而在 D_Kw 以上作物需水仍能满足，两者之间任何埋深产量都不减；式(15b)取该区间最浅的深度 D_EC′。",
+                  "Salinity stops reducing yield at D_EC′, while the crop water requirement is still met down to D_Kw; yield is not reduced at any depth between them, and Eq. (15b) takes D_EC′, the shallowest depth of that range.")),
     om.WATER: (("水分界限 D_Kw", "Water bound D_Kw"),
                ("再抬高水位不增加可用水量，只增加盐分，最优埋深为灌溉、降水与毛管上升恰好满足作物需水的深度。",
                 "A shallower water table adds no usable water but more salt; the optimum is where irrigation, rain and capillary rise just meet the requirement.")),
     om.ECO: (("生态红线 dc 约束", "Ecological threshold dc binding"),
-             ("经济最优深于生态红线，最优埋深取 dc 以保护依赖地下水的天然植被。",
-              "The economic optimum lies below the ecological threshold; the depth is held at dc to protect groundwater-dependent vegetation.")),
+             ("经济最优深于生态红线，最优埋深取 dc 以保护依赖地下水的天然植被；与无约束最优相比减少的农业净收益，即这一生态约束的农业机会成本。",
+              "The economic optimum lies below the ecological threshold; the depth is held at dc to protect groundwater-dependent vegetation. The net farm benefit given up relative to the unconstrained optimum is the agricultural opportunity cost of this constraint.")),
 }
 DIST_NAME = {
     "hetao": ("河套灌区（解放闸）", "Hetao Irrigation District"),
@@ -138,8 +146,8 @@ DIST_NOTE = {
               "Main case of the paper: spring wheat; annual irrigation 0.40 m = 0.25 m in season + 0.15 m autumn irrigation."),
     "qingtongxia": ("宁夏引黄灌区，冬灌参与洗盐。", "Yellow River diversion district in Ningxia; winter irrigation leaches salt."),
     "fergana": ("冬季洗盐灌溉，灌溉水矿化度较高。", "Winter leaching irrigation; relatively saline irrigation water."),
-    "indus": ("小麦季外还灌溉夏季作物（Ia），模型在常用排水深度内不给出盐分下限；浅水位的渍害未纳入模型。",
-              "A summer crop is irrigated outside the wheat season (Ia). The model gives no salinity-based shallow limit; waterlogging is not represented."),
+    "indus": ("小麦季外还灌溉夏季作物（Ia），淋洗根区，只有地下水位浅于 D_EC′ 时盐分才减产，更深时产量不减；实际的浅水位界限由渍害决定，模型未纳入渍害。",
+              "A summer crop is irrigated outside the wheat season (Ia) and leaches the root zone, so salinity reduces yield only where the water table is shallower than D_EC′; deeper water tables give no loss. In practice the shallow limit is set by waterlogging, which the model does not represent."),
     "nile": ("滨海带受海水入侵影响，地下水矿化度随排水深度变化，不满足模型假设，结果仅适用于远离海岸的北部区域。",
              "Near the coast, seawater intrusion makes groundwater salinity depend on the drainage depth, which violates the model assumption; results apply only away from the coast."),
 }
@@ -318,6 +326,14 @@ def kpi(k, v, s=""):
     return f'<div class="kpi"><div class="k">{k}</div><div class="v">{v}</div><div class="s">{s}</div></div>'
 
 
+@st.cache_data(show_spinner=False, max_entries=8)
+def mc_run(p_items, r_items, n):
+    """Joint sampling: solved sample (only the fields the page uses) and coverage bands."""
+    q = om.sample(dict(p_items), dict(r_items), n=n, seed=om.MC_SEED)
+    s = om.solve(q)
+    return {k: np.asarray(s[k]) for k in ("Dopt", "reg")}, om.coverage_bands(q)
+
+
 tab_res, tab_sens, tab_dist, tab_method = st.tabs([L("tab_res"), L("tab_sens"), L("tab_dist"), L("tab_method")])
 
 # ---------------------------------------------------------------------------
@@ -327,10 +343,11 @@ with tab_res:
     if YMAX <= 0:
         st.warning(L("noyield"))
     name, note = REGIME[reg]
+    val = f'{dopt:.2f} <small>m</small>'
     if reg == om.PLATEAU:
-        val = f'{dopt:.2f}–{dhi:.2f} <small>m</small>'
-    else:
-        val = f'{dopt:.2f} <small>m</small>'
+        hi_name = "d<sub>c</sub>" if dhi >= dc - 1e-9 else "D<sub>Kw</sub>"
+        note = (note[0] + f"本例中 {dopt:.2f}–{dhi:.2f} m（D_EC′ 至 {hi_name}）均不减产。",
+                note[1] + f" Here yield is not reduced from {dopt:.2f} to {dhi:.2f} m (D_EC′ to {hi_name}).")
     tag_cls = "tag warn" if reg == om.ECO else "tag"
     b5 = BANDS[0.05]
     colA, colB = st.columns([1.25, 2], gap="medium")
@@ -476,32 +493,47 @@ with tab_sens:
         rel = st.select_slider(L("mc_relw"), [0.05, 0.10, 0.15, 0.20, 0.30], value=0.10,
                                format_func=lambda v: f"±{int(v*100)}%", disabled=(mode == "paper"), key="mc_rel_" + ss.lang)
     with m3:
-        nmc = st.select_slider(L("mc_n"), [5000, 20000, 50000], value=20000, key="mc_n_sel")
+        n_def = om.PAPER_N.get(ss.preset, om.PAPER_N_OTHER)
+        nmc = st.select_slider(L("mc_n"), [20000, 100000, 200000], value=n_def, key=f"mc_n_{ss.preset}")
     if mode == "paper" and ss.preset in om.DISTRICTS:
         rng_ = om.district_ranges(ss.preset)
         # centre the paper ranges on the current values if the user changed them
-        rng_ = {k: (lo_ - v + P[k], P[k], hi_ - v + P[k]) for k, (lo_, v, hi_) in rng_.items()}
-        rng_ = {k: (max(a, 0.0), b, c) for k, (a, b, c) in rng_.items()}
+        cv = {k: om.current_value(P, k) for k in rng_}
+        rng_ = {k: (max(lo_ - v + cv[k], 0.0), cv[k], hi_ - v + cv[k]) for k, (lo_, v, hi_) in rng_.items()}
     else:
         if mode == "paper":
             st.caption(L("mc_nopreset"))
             rel = 0.10
         rng_ = om.relative_ranges(P, rel)
-    MC = om.solve(om.sample(P, rng_, n=nmc, seed=20261126))
-    q = np.quantile(MC["Dopt"], [0.05, 0.5, 0.95])
-    shares = [100 * float(np.mean(MC["reg"] == i)) for i in range(5)]
+    MC, COV = mc_run(tuple(sorted(P.items())), tuple(rng_.items()), nmc)
+    SM = om.summary(MC)
     k1, k2 = st.columns([1, 2], gap="medium")
     with k1:
-        st.markdown(kpi(L("mc_q"), f"{q[0]:.2f} / {q[1]:.2f} / {q[2]:.2f} m", L("mc_cap")), unsafe_allow_html=True)
+        cap = L("mc_cap") + (" " + L("mc_cap_hetao") if "Itot" in rng_ else "")
+        st.markdown(kpi(L("mc_q"), f'{SM["mean"]:.2f} <small style="font-size:1rem;color:#4b5563">'
+                                   f'({SM["p25"]:.2f}–{SM["p75"]:.2f})</small> m', cap), unsafe_allow_html=True)
         st.write("")
-        rows = "".join(f"<tr><td>{pick(REGIME[i][0])}</td><td>{shares[i]:.0f}%</td></tr>"
-                       for i in range(5) if shares[i] >= 0.5)
+        grp = [(("最优埋深在 D*（式13）", "Optimum at D* (Eq. 13)"), SM["at_star"]),
+               (("最优埋深在 D_EC′", "Optimum at D_EC′"), SM["at_ec"]),
+               (("最优埋深在 D_Kw", "Optimum at D_Kw"), SM["at_kw"]),
+               (("最优埋深在 dc", "Optimum at dc"), SM["at_dc"])]
+        rows = "".join(f"<tr><td>{pick(lab)}</td><td>{v:.0f}%</td></tr>" for i, (lab, v) in enumerate(grp)
+                       if i < 3 or v >= 0.5)
         st.markdown(f'<table class="plain"><tr><th>{L("mc_share")}</th><th></th></tr>{rows}</table>',
                     unsafe_allow_html=True)
+        st.write("")
+        c5, c10 = (fmt_range(*om.round_out(*COV[x])) for x in (0.05, 0.10))
+        st.markdown(f'<table class="plain"><tr><th>{L("mc_cov")}</th><th></th></tr>'
+                    f'<tr><td>{L("mc_cov5")}</td><td class="nw">{c5} m</td></tr>'
+                    f'<tr><td>{L("mc_cov10")}</td><td class="nw">{c10} m</td></tr></table>'
+                    f'<div class="cap" style="margin-top:6px">{L("mc_cov_cap")}</div>', unsafe_allow_html=True)
     with k2:
         fig = go.Figure(go.Histogram(x=np.clip(MC["Dopt"], 0, dc), nbinsx=60, marker_color="#9db8d6",
                                      marker_line=dict(color="white", width=0.5), hovertemplate="%{x}<br>%{y}<extra></extra>"))
-        for v, d_ in zip(q, ("dot", "solid", "dot")):
+        lo5, hi5 = COV[0.05]
+        if np.isfinite(lo5):
+            fig.add_vrect(x0=lo5, x1=hi5, fillcolor=BAND, line_width=0)
+        for v, d_ in zip((SM["p25"], SM["mean"], SM["p75"]), ("dot", "solid", "dot")):
             fig.add_vline(x=v, line=dict(color=ACCENT, width=1.3, dash=d_))
         base_layout(fig, L("depth"), L("count"), height=300)
         fig.update_layout(hovermode="closest", showlegend=False, bargap=0)
@@ -518,9 +550,9 @@ def district_table():
     for k in om.DISTRICTS:
         p = om.district_params(k)
         r = om.solve(p)
-        mc = om.solve(om.sample(p, om.district_ranges(k), n=50000, seed=20261126))
-        out[k] = dict(dopt=float(r["Dopt"]), dhi=float(r["Dhi"]), reg=int(r["reg"]), dc=float(r["dc"]),
-                      q=[float(x) for x in np.quantile(mc["Dopt"], [0.05, 0.95])])
+        n = om.PAPER_N.get(k, om.PAPER_N_OTHER)
+        sm = om.summary(om.solve(om.sample(p, om.district_ranges(k), n=n, seed=om.MC_SEED)))
+        out[k] = dict(dopt=float(r["Dopt"]), dhi=float(r["Dhi"]), reg=int(r["reg"]), dc=float(r["dc"]), **sm)
     return out
 
 
@@ -558,12 +590,12 @@ with tab_dist:
     rows = ""
     for k in keys:
         d, t_ = om.DISTRICTS[k], DT[k]
-        dv = f'{t_["dopt"]:.2f}' if t_["reg"] != om.PLATEAU else f'{t_["dopt"]:.2f}–{t_["dhi"]:.2f}'
+        dv = f'{t_["dopt"]:.2f}'
         rep = d["reported"]
         rows += (f'<tr><td>{pick(DIST_NAME[k])}</td><td class="nw">{d["Sg"][0]}–{d["Sg"][2]}</td>'
                  f'<td>{t_["dc"]:.2f}</td><td class="nw"><b>{dv}</b></td><td>{pick(REGIME[t_["reg"]][0])}</td>'
-                 f'<td class="nw">{t_["q"][0]:.2f}–{t_["q"][1]:.2f}</td>'
-                 f'<td class="nw">{rep["dopt"]}<br><span style="color:#6b7280">{rep["range"]}</span></td></tr>')
+                 f'<td class="nw">{t_["mean"]:.2f}<br><span style="color:#6b7280">{t_["p25"]:.2f}–{t_["p75"]:.2f}</span></td>'
+                 f'<td class="nw">{rep["mean"]}<br><span style="color:#6b7280">{rep["p25"]}–{rep["p75"]}</span></td></tr>')
     st.markdown(f'<div style="overflow-x:auto"><table class="plain">{hdr}{rows}</table></div>',
                 unsafe_allow_html=True)
     st.write("")
@@ -585,9 +617,11 @@ METHOD_TXT = {
 当某个系数先达到 1 时，最优点落在盐分界限 *D*<sub>EC′</sub> 或水分界限 *D*<sub>Kw</sub> 上（式 15a），
 完整解为式 (15b)。*K*<sub>s</sub>·*K*<sub>w</sub> 的对数对 *ET*<sub>g</sub> 是凹函数，因此产量只有一个峰（或一个平顶），式 (15b) 即全局最优。
 
-**适用范围与局限。** 稳态、一维、年/季平均；单一作物；不含渍害项（盐分不受限时模型不给出浅水位下限）；
-最优基于产量，未计排水、抽水与供水成本；不适用于受海水入侵、地下水矿化度随排水深度变化的滨海带。
-结果宜作为以垂向水盐通量为主的内陆灌区的长期规划目标。
+**适用范围与局限。** 稳态、一维、年/季平均，不反映年内水位波动；按单一作物计算（作物价格与种植面积只改变收益水平，
+不改变最优埋深），多作物地区可分别计算主要作物再综合；不含渍害项；最优基于产量，未计排水、抽水与供水成本。
+闭式解适用于地下水矿化度不随排水深度变化、以垂向水盐通量为主的内陆灌区（如河套、青铜峡、费尔干纳），
+不适用于受海水入侵的滨海带，也不适用于侧向地下水流相对于渗漏与毛管上升不可忽略的地区。
+结果是灌区或排水区尺度、生育期平均的目标埋深，用于多年的水位与盐分管理以及灌排设计中的筛选标准，并非每块田每天都须达到的水位。
 """,
     "en": """
 **Model.** Groundwater depth *D* is the decision variable; the annual net benefit of crop production is maximized
@@ -601,10 +635,15 @@ which gives Eq. (13). Where one coefficient reaches one first, the optimum lies 
 or the water bound *D*<sub>Kw</sub> (Eq. 15a); the full solution is Eq. (15b). Since ln(*K*<sub>s</sub>·*K*<sub>w</sub>) is
 concave in *ET*<sub>g</sub>, yield has a single peak (or a single flat top) and Eq. (15b) is the global maximum.
 
-**Scope and limitations.** Steady state, one-dimensional, annual/seasonal averages; one crop; no waterlogging term
-(no shallow limit where salinity is not limiting); yield-based, without drainage, pumping or supply costs; not for
-coastal zones where seawater intrusion makes groundwater salinity depend on the drainage depth. Use the result as a
-long-term planning target for inland districts dominated by vertical water and salt fluxes.
+**Scope and limitations.** Steady state, one-dimensional, annual and seasonal averages (within-year fluctuations of
+the water table are not represented); one crop (crop price and planted area change the level of the benefit but not
+the optimal depth; where several crops are grown, compute the main crops separately and combine); no waterlogging
+term; yield-based, without drainage, pumping or supply costs. The closed form applies where groundwater salinity does
+not depend on the drainage depth, as in inland districts dominated by vertical water and salt fluxes (e.g. Hetao,
+Qingtongxia, Fergana), but not in coastal zones affected by seawater intrusion or where lateral groundwater flow is
+significant relative to percolation and capillary rise. The result is a growing-season average target for an
+irrigation or drainage district, for managing water tables and salinity across years and as a screening threshold
+in irrigation and drainage design, not a level to be met in every field on every day.
 """,
 }
 with tab_method:

@@ -6,7 +6,7 @@
  * (nbinsx=60 over the range of the data), so live runs bin over [min, max] of the
  * clipped sample with a "nice" bin width (1, 2 or 5 x 10^k, at least range/60),
  * close to Plotly's autobin. The precomputed paper runs in data/precomputed.json
- * use 60 equal bins on [0, dc]; for the five presets both give similar bin widths.
+ * use 60 equal bins on [0, dc]; for the four presets both give similar bin widths.
  * Loaded by the page (main-thread fallback) and by js/mc_worker.js. Needs OGD (model.js).
  */
 (function (root) {

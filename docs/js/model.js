@@ -26,7 +26,7 @@
  * differ between numpy builds). So when D_opt = D_EC' (SALINITY, PLATEAU) or
  * D_opt = D_Kw (WATER), solve().GDE_S / GDE_W, and state() at those depths, may
  * be 0 on one side and positive on the other. This happens for about 1% of
- * ordinary one-parameter edits in the page (not for the five unmodified presets);
+ * ordinary one-parameter edits in the page (not for the four unmodified presets);
  * no other field is affected. ogd_model.py is the reference and is not changed
  * here; tools/parity_test.js counts these cases as ties (|lin - 1| <= 1e-12).
  *
@@ -86,13 +86,6 @@
       SI: [150, 528, 907], Sg: [1500, 2250, 3000], theta: [0.20, 0.22, 0.24], rho: [1520, 1600, 1680],
       I: [0.42, 0.47, 0.52], Ia: [0.40, 0.60, 0.80], da: [0.24, 0.29, 0.34], tau: [0.0, 0.0, 0.05],
       Pa: [0.20, 0.35, 0.50], Pg: [0.03, 0.06, 0.09], Wm: [0.38, 0.42, 0.46], Ky: [1.0, 1.05, 1.15]
-    },
-    nile: {
-      lat: 31.1, lon: 31.0, hv: 1.8, Dp: 1.85, reported: { mean: '1.00', p25: '0.89', p75: '1.10' },
-      E0: [1.44, 1.565, 1.69], lam: [0.90, 1.0, 1.10], mu: [1.40, 1.56, 1.72],
-      SI: [647, 1075, 1500], Sg: [3840, 4480, 5120], theta: [0.22, 0.24, 0.26], rho: [1310, 1380, 1450],
-      I: [0.35, 0.39, 0.43], Ia: [0.60, 0.80, 1.00], da: [0.24, 0.29, 0.34], tau: [0.0, 0.0, 0.05],
-      Pa: [0.10, 0.15, 0.20], Pg: [0.05, 0.08, 0.12], Wm: [0.43, 0.47, 0.51], Ky: [1.0, 1.05, 1.15]
     }
   };
   Object.keys(DISTRICTS).forEach(function (dk) {

@@ -134,10 +134,9 @@ DIST_NAME = {
     "qingtongxia": ("青铜峡灌区", "Qingtongxia Irrigation District"),
     "fergana": ("费尔干纳盆地（锡尔河下游）", "Fergana Basin (Lower Syr Darya)"),
     "indus": ("印度河平原（信德省）", "Indus Plain (Sindh)"),
-    "nile": ("尼罗河三角洲北部", "Northern Nile Delta"),
 }
 DIST_SHORT = {"hetao": ("河套", "Hetao"), "qingtongxia": ("青铜峡", "Qingtongxia"), "fergana": ("费尔干纳", "Fergana"),
-              "indus": ("印度河", "Indus"), "nile": ("尼罗河", "Nile")}
+              "indus": ("印度河", "Indus")}
 DIST_NOTE = {
     "hetao": ("论文主算例：春小麦。", "Main case of the paper: spring wheat."),
     "qingtongxia": ("宁夏引黄灌区，冬灌参与洗盐。", "Yellow River diversion district in Ningxia; winter irrigation leaches salt."),
@@ -145,8 +144,6 @@ DIST_NOTE = {
     "indus": ("夏季作物灌水（Ia）淋洗根区，只有水位浅于 D_EC′ 时盐分才减产；实际的浅水位界限由渍害决定，模型未纳入。",
               "Summer-crop irrigation (Ia) leaches the root zone, so salinity reduces yield only above D_EC′; in practice the "
               "shallow limit is set by waterlogging, which the model does not include."),
-    "nile": ("结果只适用于远离海岸、不受海水入侵影响的区域。",
-             "Results apply only away from the coast, outside the reach of seawater intrusion."),
 }
 CROP_NAME = {
     "spring_wheat": ("春小麦", "Spring wheat"), "winter_wheat": ("冬小麦", "Winter wheat"), "maize": ("玉米", "Maize"),

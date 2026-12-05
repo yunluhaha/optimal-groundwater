@@ -276,10 +276,6 @@ window.OGD_I18N = {
   "indus": [
    "印度河平原（信德省）",
    "Indus Plain (Sindh)"
-  ],
-  "nile": [
-   "尼罗河三角洲北部",
-   "Northern Nile Delta"
   ]
  },
  "DIST_SHORT": {
@@ -298,10 +294,6 @@ window.OGD_I18N = {
   "indus": [
    "印度河",
    "Indus"
-  ],
-  "nile": [
-   "尼罗河",
-   "Nile"
   ]
  },
  "DIST_NOTE": {
@@ -320,10 +312,6 @@ window.OGD_I18N = {
   "indus": [
    "夏季作物灌水（Ia）淋洗根区，只有水位浅于 D_EC′ 时盐分才减产；实际的浅水位界限由渍害决定，模型未纳入。",
    "Summer-crop irrigation (Ia) leaches the root zone, so salinity reduces yield only above D_EC′; in practice the shallow limit is set by waterlogging, which the model does not include."
-  ],
-  "nile": [
-   "结果只适用于远离海岸、不受海水入侵影响的区域。",
-   "Results apply only away from the coast, outside the reach of seawater intrusion."
   ]
  },
  "CROP_NAME": {

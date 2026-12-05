@@ -5,7 +5,7 @@ JavaScript port docs/js/model.js (checked by tools/parity_test.js).
 Contents
   constants  ALPHA, BETA, Z_ROOT, PARAM_KEYS, regime codes, PAPER_N, DISTRICTS,
              district_params / district_ranges / relative_ranges per district
-  cases      >= 400 parameter sets (five presets, preset perturbations, random sets
+  cases      >= 400 parameter sets (four presets, preset perturbations, random sets
              over the calculator's input ranges, and edge cases) with solve(), bands()
              (step 0.002 and 0.001, and one d_max case) and state() at several depths
   mc         sampled parameter arrays (numpy, seed 1) for each preset and for a
@@ -194,7 +194,7 @@ def main():
         cases.append(case_record("random:%d" % i, random_case(rng)))
     # random sets with a narrow dc band and moderate parameters (many regimes near switch points)
     for i in range(60):
-        p = perturbed_preset(rng, list(om.DISTRICTS)[i % 5], 0.6)
+        p = perturbed_preset(rng, list(om.DISTRICTS)[i % len(om.DISTRICTS)], 0.6)
         p["ECp"] = float(rng.uniform(3, 12))
         p["Pg"] = float(rng.uniform(0, 0.4))
         cases.append(case_record("mixed:%d" % i, p))

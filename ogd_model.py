@@ -103,9 +103,9 @@ def state(p, D, c=None):
     Y = np.maximum(1 - p["Ky"] * (1 - Ks * Kw), 0.0)
     with np.errstate(divide="ignore", invalid="ignore"):
         # dimensionless elasticities (x D); zero once a coefficient is capped at one
-        gde_s = np.where(ks_lin >= 1, 0.0,
+        gde_s = np.where(ks_lin >= 1 - 1e-12, 0.0,
                          np.where(ks_lin > 0.02, -c["M"] * p["mu"] * et * D / ks_lin, np.nan))
-        gde_w = np.where(kw_lin >= 1, 0.0, c["Phi"] * p["mu"] * et * D / kw_lin)
+        gde_w = np.where(kw_lin >= 1 - 1e-12, 0.0, c["Phi"] * p["mu"] * et * D / kw_lin)
     S = (c["salt_irr"] + p["Sg"] * et) / c["L"]
     EC = ALPHA * p["theta"] * S / p["rho"] + BETA
     return dict(ETg=et, Ks=Ks, Kw=Kw, Y=Y, GDE_S=gde_s, GDE_W=gde_w, S=S, EC=EC,

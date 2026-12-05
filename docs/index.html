@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Optimal Groundwater Depth · 最优地下水埋深</title>
+<meta name="description" content="干旱灌区最优地下水埋深计算器 · Optimal Groundwater Depth Calculator for Arid Irrigation Areas (closed-form solution, Ma, Zhu &amp; Cai)">
+<meta name="theme-color" content="#2b6cb0">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%92%A7%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/style.css">
+<script src="vendor/plotly-2.35.2.min.js" id="plotly-js" async></script>
+</head>
+<body>
+<div class="layout">
+
+  <header class="app-head">
+    <div class="head-text">
+      <h1 class="app-title" id="t-title"></h1>
+      <p class="app-sub" id="t-sub"></p>
+    </div>
+    <div class="lang" role="group" id="lang-group">
+      <button type="button" class="seg" data-lang="cn" aria-pressed="true">中文</button>
+      <button type="button" class="seg" data-lang="en" aria-pressed="false">EN</button>
+    </div>
+  </header>
+
+  <aside class="sidebar" id="sidebar">
+    <button type="button" class="side-toggle" id="side-toggle" aria-expanded="false" aria-controls="side-body">
+      <span id="side-toggle-txt"></span><span class="chev" aria-hidden="true"></span>
+    </button>
+    <div class="side-body" id="side-body">
+      <div class="field">
+        <label for="preset" id="t-preset"></label>
+        <select id="preset"></select>
+      </div>
+      <div class="modified" id="modified" hidden>
+        <p class="cap" id="modified-txt"></p>
+        <button type="button" class="btn btn-block" id="reset"></button>
+      </div>
+      <div id="groups"></div>
+    </div>
+  </aside>
+
+  <main class="main" id="main">
+    <noscript><p class="warn">本页需要启用 JavaScript。 This page needs JavaScript.</p></noscript>
+    <div class="tabs" role="tablist" id="tabs">
+      <button type="button" role="tab" id="tab-0" aria-controls="panel-0" aria-selected="true" tabindex="0"></button>
+      <button type="button" role="tab" id="tab-1" aria-controls="panel-1" aria-selected="false" tabindex="-1"></button>
+      <button type="button" role="tab" id="tab-2" aria-controls="panel-2" aria-selected="false" tabindex="-1"></button>
+      <button type="button" role="tab" id="tab-3" aria-controls="panel-3" aria-selected="false" tabindex="-1"></button>
+    </div>
+
+    <!-- Tab 1: result -->
+    <section class="panel" role="tabpanel" id="panel-0" aria-labelledby="tab-0" tabindex="0">
+      <div class="warn" id="noyield" hidden></div>
+      <div class="row row-hero">
+        <div id="hero"></div>
+        <div class="kpi-grid" id="kpis"></div>
+      </div>
+      <h2 class="sec" id="t-crit"></h2>
+      <div class="grid4" id="crit"></div>
+      <div class="row row-2">
+        <div><h2 class="sec" id="t-fig1"></h2><div class="plot" id="plot1" style="min-height:360px"></div></div>
+        <div><h2 class="sec" id="t-fig2"></h2><div class="plot" id="plot2" style="min-height:360px"></div></div>
+      </div>
+      <p class="cap" id="t-figcap"></p>
+      <div class="row row-2">
+        <div><h2 class="sec" id="t-bands"></h2><div class="tbl" id="bands"></div></div>
+        <div>
+          <h2 class="sec" id="t-agg"></h2><div class="tbl" id="agg"></div>
+          <button type="button" class="btn dl" id="download"></button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab 2: parameter effects -->
+    <section class="panel" role="tabpanel" id="panel-1" aria-labelledby="tab-1" tabindex="0" hidden>
+      <div class="row row-sens">
+        <div class="field">
+          <label for="sens-key" id="t-sens-param"></label>
+          <select id="sens-key"></select>
+        </div>
+      </div>
+      <div class="plot" id="plot-sens" style="min-height:400px"></div>
+      <p class="cap" id="t-sens-cap"></p>
+
+      <h2 class="sec" id="t-mc"><span id="t-mc-txt"></span> <span class="busy-tag" id="mc-busy" hidden></span></h2>
+      <div class="row row-mc">
+        <fieldset class="field radios">
+          <legend id="t-mc-mode"></legend>
+          <label><input type="radio" name="mc-mode" value="paper" checked> <span id="t-mc-paper"></span></label>
+          <label><input type="radio" name="mc-mode" value="rel"> <span id="t-mc-rel"></span></label>
+        </fieldset>
+        <div class="field slider">
+          <label for="mc-rel"><span id="t-mc-relw"></span> <output id="mc-rel-out" for="mc-rel"></output></label>
+          <input type="range" id="mc-rel" min="0" max="4" step="1" value="1">
+        </div>
+        <div class="field slider">
+          <label for="mc-n"><span id="t-mc-n"></span> <output id="mc-n-out" for="mc-n"></output></label>
+          <input type="range" id="mc-n" min="0" max="2" step="1" value="2">
+        </div>
+      </div>
+      <p class="cap" id="mc-nopreset" hidden></p>
+      <div class="row row-mcres" id="mc-panel">
+        <div>
+          <div id="mc-kpi"></div>
+          <div class="tbl gap" id="mc-share"></div>
+          <div class="gap" id="mc-cov"></div>
+        </div>
+        <div class="plot" id="plot-hist" style="min-height:300px"></div>
+      </div>
+    </section>
+
+    <!-- Tab 3: districts -->
+    <section class="panel" role="tabpanel" id="panel-2" aria-labelledby="tab-2" tabindex="0" hidden>
+      <p class="cap" id="t-dist-cap"></p>
+      <div class="plot" id="plot-map" style="min-height:340px"></div>
+      <div class="dist-btns" id="dist-btns"></div>
+      <div class="tbl" id="dist-table"></div>
+      <div class="notes" id="dist-notes"></div>
+    </section>
+
+    <!-- Tab 4: method -->
+    <section class="panel" role="tabpanel" id="panel-3" aria-labelledby="tab-3" tabindex="0" hidden>
+      <div class="method">
+        <div class="formula">
+          <math display="block" aria-label="D_opt = min{ max(D*, D_Kw), D_EC′, d_c }">
+            <mrow>
+              <msub><mi>D</mi><mrow><mi>o</mi><mi>p</mi><mi>t</mi></mrow></msub>
+              <mo>=</mo>
+              <mi>min</mi>
+              <mrow>
+                <mo>{</mo>
+                <mi>max</mi><mo stretchy="false">(</mo><msup><mi>D</mi><mo>*</mo></msup><mo>,</mo><msub><mi>D</mi><mrow><mi>K</mi><mi>w</mi></mrow></msub><mo stretchy="false">)</mo><mo>,</mo>
+                <mspace width="0.278em"></mspace>
+                <msub><mi>D</mi><mrow><mi>E</mi><mi>C</mi><mo>′</mo></mrow></msub><mo>,</mo>
+                <mspace width="0.278em"></mspace>
+                <msub><mi>d</mi><mi>c</mi></msub>
+                <mo>}</mo>
+              </mrow>
+            </mrow>
+          </math>
+        </div>
+        <p class="cap" id="t-method-cap"></p>
+        <div class="method-txt" id="method-txt"></div>
+      </div>
+      <details class="expander" id="iso">
+        <summary id="t-iso"></summary>
+        <img src="assets/Table2_Isotopes.png" loading="lazy" decoding="async" alt="" id="iso-img">
+        <p class="cap" id="t-iso-cap"></p>
+      </details>
+      <p class="cap" id="t-citation"></p>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <img src="https://visitor-badge.laobi.icu/badge?page_id=yunluhaha.optimal-groundwater&amp;left_color=%236b7280&amp;right_color=%232b6cb0&amp;left_text=%E8%AE%BF%E5%AE%A2%E6%95%B0"
+         alt="visitors" style="height:20px; vertical-align:middle;">
+  </footer>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="js/model.js"></script>
+<script src="js/mc_core.js"></script>
+<script src="js/i18n.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

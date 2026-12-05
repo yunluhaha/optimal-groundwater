@@ -5,7 +5,7 @@ JavaScript port docs/js/model.js (checked by tools/parity_test.js).
 Contents
   constants  ALPHA, BETA, Z_ROOT, PARAM_KEYS, regime codes, PAPER_N, DISTRICTS,
              district_params / district_ranges / relative_ranges per district
-  cases      >= 400 parameter sets (four presets, preset perturbations, random sets
+  cases      >= 400 parameter sets (five presets, preset perturbations, random sets
              over the calculator's input ranges, and edge cases) with solve(), bands()
              (step 0.002 and 0.001, and one d_max case) and state() at several depths
   mc         sampled parameter arrays (numpy, seed 1) for each preset and for a

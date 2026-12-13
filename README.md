@@ -3,7 +3,7 @@
 Interactive calculator for the closed-form optimal groundwater depth of
 Ma, Zhu & Cai (Journal of Hydrology, under revision).
 
-- **Web page (static, always available):** https://yunluhaha.github.io/optimal-groundwater/
+- **Web page (static, always available):** https://arid-gw.github.io/ (copy of `docs/`, published with `tools/publish_site.py`; also served at https://yunluhaha.github.io/optimal-groundwater/)
 - Streamlit version (may need to be woken up after inactivity): https://optimal-groundwater.streamlit.app
 
 ## Layout
@@ -24,3 +24,5 @@ python tools/gen_i18n.py
 python tools/parity_cases.py && node tools/parity_test.js
 python tools/stamp_version.py   # after any change under docs/: version tag so browsers reload all files together
 ```
+
+Commit and push, then run `python tools/publish_site.py` to copy `docs/` to https://arid-gw.github.io/ .

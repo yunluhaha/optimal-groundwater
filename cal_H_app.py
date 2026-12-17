@@ -212,7 +212,7 @@ SENS_KEYS = ["Sg", "E0", "mu", "lam", "SI", "f", "I", "Ia", "delta", "Ky", "b", 
 # ---------------------------------------------------------------------------
 ss = st.session_state
 if "lang" not in ss:
-    ss.lang = "cn"
+    ss.lang = "en"
 if "preset" not in ss:
     ss.preset = "hetao"
     for k, v in om.district_params("hetao").items():

@@ -32,7 +32,7 @@
   })();
   const PSPEC = {};
   T.PARAMS.forEach(function (p) { PSPEC[p[0]] = p; });
-  const LANG_KEY = 'ogd_lang';
+  const LANG_KEY = 'ogd_lang_v2';   // v2: the default is English; choices saved under the Chinese default are ignored
 
   // ------------------------------------------------------------------ state
   const S = {
@@ -52,7 +52,7 @@
       const v = window.localStorage.getItem(LANG_KEY);
       if (v === 'cn' || v === 'en') return v;
     } catch (e) { /* storage blocked */ }
-    return 'cn';
+    return 'en';
   }
   function saveLang(v) {
     try { window.localStorage.setItem(LANG_KEY, v); } catch (e) { /* storage blocked */ }
